@@ -85,3 +85,9 @@ dependencies {
 
     testImplementation(libs.junit)
 }
+
+ksp {
+    // Room 在编译期把表结构导出到 app/schemas/，用于生成迁移测试、审查字段变更。
+    // 已提交的历史 schema 文件不得覆盖或删除，否则无法验证旧版本的升级路径。
+    arg("room.schemaLocation", "$projectDir/schemas")
+}

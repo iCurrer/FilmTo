@@ -1,6 +1,7 @@
 package com.filmto.app.core.di
 
 import android.content.Context
+import com.filmto.app.data.local.FilmtoDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,11 +30,14 @@ class AppContainer(context: Context) {
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // ---------------------------------------------------------------------
-    // 数据层装配位（等待策划书定义领域模型后按需启用，当前保持为空以示基线状态）
+    // 数据层装配位
     //
-    // 示例：
-    //   val filmRepository: FilmRepository by lazy { OfflineFilmRepository(appContext) }
+    // 目前只装配数据库本身；Repository 与 UseCase 在 M1 导入链路落地时接入，
+    // 避免先写空实现的接口（那是假抽象，比没有更难维护）。
     // ---------------------------------------------------------------------
+
+    /** 元数据库单例。全进程唯一入口，禁止在别处再建实例。 */
+    val database: FilmtoDatabase by lazy { FilmtoDatabase.build(appContext) }
 
     /** 进程终止时释放长生命周期资源，避免协程泄漏。 */
     fun shutdown() {

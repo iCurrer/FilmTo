@@ -63,13 +63,14 @@
 
 | 子包 | 负责 | 关键约定 |
 | --- | --- | --- |
-| `media/` | MediaStore 查询与 EXIF 读取 | 只读，不复制、不移动用户原始文件 |
-| `local/` | Room 数据库与 DAO | 只存**应用自有元数据**（卷次、标签、归档关系、排序） |
+| `media/` | Photo Picker 读取、副本复制、EXIF 解析、缩略图生成 | 只**读取**相册原文件，绝不移动或覆盖；副本写入 `filesDir/media/` |
+| `local/` | Room 数据库与 DAO | 只存应用自有元数据；13 张表结构见 `DATA_MODEL.md` |
 | `settings/` | DataStore 偏好 | 只存轻量配置，不存业务实体 |
-| `repository/` | 实现 `domain/repository` 接口 | 负责把 IO 异常转换成领域可理解的结果 |
+| `repository/` | 实现 `domain/repository` 接口 | 负责把 IO 异常转换成领域可理解的结果；跨表写入必须在事务内 |
 
-**数据归属原则**：照片本体永远留在系统相册，Filmto 只维护"指向它的索引与分类"。
-这一条决定了卸载应用不会丢照片，也决定了任何"删除"操作默认只删索引、不删文件（除非用户显式选择删除原图）。
+**数据归属原则（D12 修订）**：相册原图**永不移动、永不覆盖**；Filmto 在私有目录保存一份副本，
+副本才是档案的实体——用户清理相册不影响档案。代价是卸载即失档，因此 `D15`（导出档案包）
+从可选变必须。删除分两级：**删档案记录**（只删数据库行）与**删图片副本**（删文件），必须分别确认。
 
 ## 4. 依赖注入
 
@@ -80,7 +81,8 @@ class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val filmRepository: FilmRepository by lazy { OfflineFilmRepository(appContext) }
+    val database: FilmtoDatabase by lazy { FilmtoDatabase.build(appContext) }
+    val filmRepository: FilmRepository by lazy { OfflineFilmRepository(database) }
 }
 ```
 
@@ -139,5 +141,5 @@ class GalleryViewModel(private val repository: FilmRepository) : ViewModel() {
 | 日期 | 例外内容 | 理由与复审条件 |
 | --- | --- | --- |
 | 2026-12-03 | `targetSdk = 36`，低于 `compileSdk = 37` | 避免提前接受 Android 17 运行时行为变更；稳定版本发布前必须评估提升 |
-| 2026-12-03 | 固定深色主题，不响应系统深色切换 | 暗房观片场景需要稳定的背景影调；若产品要求跟随系统则改 `FilmtoTheme` |
 | 2026-12-03 | 自适应图标放在 `mipmap-anydpi-v26/`，触发 `ObsoleteSdkInt` 提示 | 实测改为 `mipmap-anydpi/` 后 AAPT2 无法解析该资源（`resource mipmap/ic_launcher not found`），故保留标准模板写法，接受该提示 |
+| 2026-12-03 | Room 实体**不使用外键**，参照完整性由 Repository 事务维护 | 级联删除在档案类应用里风险过高（删影集会连带删照片记录）。若后续出现孤儿数据，再评估改为外键 + `ON DELETE RESTRICT` |

@@ -52,10 +52,10 @@ CameraDevice ◄──n:1──────────────────�
 | **CameraDevice** | id, brand?, model?, displayName, deviceType, format?, note?, imagePath?, archivedAt? | `displayName` 必填；被引用后只归档不删除 |
 | **Lens** | id, brand?, model?, mount?, note?, archivedAt? | MVP 可延后，但先占位以免后续迁移 |
 | **FilmStock** | id, brand, model, filmType, format, iso, nominalFrames | `filmType` = 彩色负片/黑白负片/彩色反转片等枚举 |
-| **InventoryBatch** | id, filmStockId, quantity, purchaseDate?, expiryDate?, unitPrice? | `quantity` 为**当前可用量**，历史变动不在此表 |
+| **InventoryBatch** | id, filmStockId, quantity, purchaseDate?, expiryDate?, unitPriceCents? | `quantity` 为**当前可用量**，历史变动不在此表；金额以「分」为单位的 `Long` 存储，不用 Double |
 | **StockMovement** | id, filmStockId, batchId?, changeQty, reason, linkedRollId? | `changeQty` 带符号；`reason` 枚举：购入/消耗/盘点/损坏/过期/赠送 |
 | **FilmRoll** | id, filmStockId, cameraId?, loadedAt?, status, nominalFrames, labName?, sentAt?, returnedAt?, completedAt?, note? | `status` 见 §5 状态机 |
-| **FrameRecord** | id, filmRollId, frameNo, shotAt?, aperture?, shutter?, exposureComp?, lensId?, locationText?, note? | 唯一约束 `(filmRollId, frameNo)` |
+| **FrameRecord** | id, filmRollId, frameNo, shotAt?, aperture?, shutter?, exposureComp?, lensId?, locationText?, note? | 唯一约束 `(filmRollId, frameNo)`；曝光三项存**带单位的文本**（"f/2.8" / "1/125" / "+1EV"），拆成数值会在 1/125 上产生歧义 |
 | **PhotoVersion** | id, photoRecordId, parentVersionId?, editParamsJson, renderedPath?, createdAt | 非破坏编辑配方；原图永不被覆盖 |
 | **ExportJob** | id, albumId, format, templateId, optionsJson?, outputPath?, status, createdAt | `outputPath` 可能被外部删除，**不作为文件存在性依据** |
 
@@ -70,6 +70,7 @@ CameraDevice ◄──n:1──────────────────�
 | `PhotoRecord.filmRollId`, `cameraId`, `frameId` | INDEX | 详情页反查 |
 | `StockMovement.filmStockId`, `createdAt` | INDEX | 库存流水按型号按时间翻页 |
 | `FilmRoll.status` | INDEX | 列表按状态分组 |
+| 外键 | **不使用** | 级联删除会连带删除档案记录，风险不可接受；参照完整性由 Repository 在事务内维护（`ARCHITECTURE §8` 例外） |
 
 ## 5. 状态机
 
