@@ -38,3 +38,28 @@ val Placeholder = Color(0xFFEFEFEF)
 // ---- 语义色 ----
 val Danger = Color(0xFFB3261E)
 val DangerContainer = Color(0xFFFCE8E6)
+
+// ---- 媒体层（压在用户照片之上的文字与遮罩）----
+// 这一组**不进入 ColorScheme**，因为它们的基准是「照片」而不是「主题」：
+// 浅色主题下 onSurface 是深墨，压到暗照片上直接消失。组件只能从这里取色，
+// 禁止在界面代码里写 Color.White / Color.Black。
+
+/** 照片上的主文字（胶片型号、帧号）。纯白是唯一在任意影调上都成立的选择。 */
+val MediaInk = Color(0xFFFFFFFF)
+
+/**
+ * 照片上的次级文字（日期 · 地点）。
+ * 0xB3 = 70% 不透明，已把透明度烘焙进色值——这样调用方不能再叠 alpha，
+ * 否则实际不透明度会变成 0.49，比 §5.1 规定的 70% 更淡。
+ */
+val MediaInkDim = Color(0xB3FFFFFF)
+
+/**
+ * 卡片底部渐变终点：72% 黑。
+ * 这个值是 §11 R1 的对比度下限，不是审美取值：白字压在最亮的照片（雪景/白墙）上
+ * 仍然能到 6.2:1。要下调必须先在最亮样张上实测。
+ */
+val MediaScrimBottom = Color(0xB8000000)
+
+/** 帧号角标底：35% 黑。深于这个值会盖住照片细节，浅于这个值白色数字会飘。 */
+val MediaBadgeScrim = Color(0x59000000)

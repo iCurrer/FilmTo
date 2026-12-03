@@ -54,9 +54,20 @@ import com.filmto.app.feature.home.component.FilmtoDock
 import com.filmto.app.feature.home.component.HomeHeader
 import com.filmto.app.feature.home.component.HomeStatsBar
 import com.filmto.app.feature.home.component.PhotoCardItem
+import java.time.LocalDate
+import java.time.ZoneOffset
 
-/** 列间距，旋转补偿后视觉间隙约 12dp（DESIGN_BASELINE §5）。 */
-private val CardSpacing = 8.dp
+/**
+ * 列间距 / 行间距（DESIGN_BASELINE §5）。
+ *
+ * 12dp 而不是 8dp：±2° 旋转会让卡片外接框横向多出约 `高 × sin2°`，
+ * 4:5 卡片（175×219dp）两侧各外扩 3.8dp。列间距若只留 8dp，相邻卡片在视觉上会相触
+ * （8 − 7.6 ≈ 0.4dp），既没有"错位档案感"，也让点击边界更难判断。
+ */
+private val CardSpacing = 12.dp
+
+/** FAB 尺寸：Snackbar 要让出它的高度，避免提示条压住 FAB。 */
+private val FabSize = 56.dp
 
 /**
  * 单次最多选择的张数。
@@ -82,6 +93,10 @@ fun HomeScreen(
     // 悬浮元素（FAB / Dock / Snackbar）都要避开系统导航区
     val navigationBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val dockOccupiedHeight = DockHeight + DockMargin + navigationBarInset
+
+    // 空库时，空态里已经有一个「导入照片」主按钮；再叠一个 FAB 就是同屏两个同义 CTA，
+    // 用户会犹豫该点哪个。空态保留按钮、隐去 FAB。
+    val showImportFab = !(state is HomeUiState.Content && state.cards.isEmpty())
 
     // Photo Picker：不需要任何存储权限（D05），系统代理选择，用户取消则不产生任何回调数据
     val importLauncher = rememberLauncherForActivityResult(
@@ -113,17 +128,21 @@ fun HomeScreen(
             )
 
             when (state) {
+                // 三态都留出 Dock 的占位：否则在小屏或大字体的设备上，
+                // 空态按钮与「重试」会被悬浮 Dock 压住一半
                 HomeUiState.Loading -> LoadingContent(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .padding(bottom = dockOccupiedHeight),
                 )
 
                 HomeUiState.Failed -> FailedContent(
                     onRetryClick = { onEvent(HomeEvent.RetryClick) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .padding(bottom = dockOccupiedHeight),
                 )
 
                 is HomeUiState.Content -> {
@@ -137,7 +156,8 @@ fun HomeScreen(
                             onImportClick = requestImport,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
+                                .weight(1f)
+                                .padding(bottom = dockOccupiedHeight),
                         )
                     } else {
                         PhotoGrid(
@@ -153,12 +173,14 @@ fun HomeScreen(
             }
         }
 
-        ImportButton(
-            onClick = requestImport,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = dockOccupiedHeight + 16.dp),
-        )
+        if (showImportFab) {
+            ImportButton(
+                onClick = requestImport,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = dockOccupiedHeight + 16.dp),
+            )
+        }
 
         FilmtoDock(
             selected = HomeTab.HOME,
@@ -176,7 +198,9 @@ fun HomeScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = dockOccupiedHeight + 16.dp),
+                // 让出 FAB：两者原本用同一个 bottom，Snackbar 会在 FAB 出现时直接盖住它
+                .padding(horizontal = 16.dp)
+                .padding(bottom = dockOccupiedHeight + FabSize + 12.dp),
         )
     }
 }
@@ -190,7 +214,10 @@ private fun PhotoGrid(
     modifier: Modifier = Modifier,
 ) {
     LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(2),
+        // Adaptive 而不是 Fixed(2)：竖屏仍是 2 列（(390−32−12)/2 = 173dp），
+        // 折叠屏展开、平板与横屏会自动升到 4–5 列。Fixed(2) 在横屏会出现
+        // 单张卡片宽达 400dp 的荒谬版式。
+        columns = StaggeredGridCells.Adaptive(minSize = 156.dp),
         modifier = modifier,
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -329,6 +356,67 @@ private fun HomeScreenEmptyPreview() {
     FilmtoTheme {
         HomeScreen(
             state = HomeUiState.Content(summary = HomeSummary.Zero, cards = emptyList()),
+            onEvent = {},
+            snackbarHostState = remember { SnackbarHostState() },
+        )
+    }
+}
+
+/**
+ * 有内容时的版式校准预览。
+ *
+ * 这里的样例卡片**只存在于 Preview**，不进生产代码、也不进数据库（AGENTS.md 禁止编造业务实体）。
+ * 它的用途是让你在没有真机的时候，也能在 Studio 里核对列宽、卡片高度、文字叠层与 Dock 占位。
+ *
+ * `thumbnailPath` 故意留空：没有图片时卡片显示 `surfaceVariant` 灰底，
+ * 正好露出「图片缺失时界面长什么样」——这个状态在真机上一定会遇到。
+ */
+@Preview(name = "首页 · 有内容", backgroundColor = 0xFFFAFAFA, showBackground = true, heightDp = 860)
+@Composable
+private fun HomeScreenContentPreview() {
+    val shotAt = LocalDate.of(2026, 11, 20)
+        .atStartOfDay(ZoneOffset.systemDefault())
+        .toInstant()
+        .toEpochMilli()
+    val cards = listOf(
+        PhotoCard(
+            id = 1,
+            thumbnailPath = "",
+            width = 1200,
+            height = 1500,
+            filmStockLabel = "Kodak Portra 400",
+            shotAt = shotAt,
+            locationText = "上海",
+            frameNo = 12,
+        ),
+        PhotoCard(
+            id = 2,
+            thumbnailPath = "",
+            width = 1200,
+            height = 960,
+            filmStockLabel = "Ilford HP5 Plus",
+            shotAt = shotAt,
+            locationText = null,
+            frameNo = 20,
+        ),
+        // 三个元数据全空 + 全景比例：验证「不画渐变」与「宽高比夹取」两条规则
+        PhotoCard(
+            id = 3,
+            thumbnailPath = "",
+            width = 6000,
+            height = 1000,
+            filmStockLabel = null,
+            shotAt = null,
+            locationText = null,
+            frameNo = null,
+        ),
+    )
+    FilmtoTheme {
+        HomeScreen(
+            state = HomeUiState.Content(
+                summary = HomeSummary(shotRollCount = 3, photoCount = 42, cameraCount = 2),
+                cards = cards,
+            ),
             onEvent = {},
             snackbarHostState = remember { SnackbarHostState() },
         )

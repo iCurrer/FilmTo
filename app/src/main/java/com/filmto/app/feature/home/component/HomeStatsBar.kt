@@ -1,5 +1,6 @@
 package com.filmto.app.feature.home.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,10 +24,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
 import com.filmto.app.domain.model.HomeSummary
+
+/** 统计条最小高度（§10 区块 3）。这是下限，字体放大时允许更高。 */
+private val StatBarMinHeight = 72.dp
 
 /**
  * 首页统计条（DESIGN_BASELINE §10 区块 3）。
@@ -55,12 +59,17 @@ fun HomeStatsBar(
             .semantics(mergeDescendants = true) { contentDescription = description },
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
+        // 白卡 (#FFFFFF) 与页面底 (#FAFAFA) 只差 2% 亮度，纯靠阴影分层在真机上常常看不见；
+        // 补一道 1dp Hairline 让边界成立，也与 Dock 用同一套「描边 + 阴影」语言
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 1.dp,
     ) {
         Row(
             modifier = Modifier
-                .height(72.dp)
-                .padding(horizontal = 14.dp),
+                // 不用固定 height：大字体（fontScale ≥ 1.5）下数值 + 标签会超出 72dp 被裁掉。
+                // 72dp 是下限而不是上限，内容高就让它长高。
+                .heightIn(min = StatBarMinHeight)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -103,8 +112,10 @@ private fun StatCell(
     ) {
         Text(
             text = value.toString(),
-            // 等宽数字：数值变化时标签不会左右跳动
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace),
+            // 表格数字（tnum）：数值变化时宽度不变，三个数字不会左右跳动。
+            // 不用 Monospace——19sp 的等宽字体在中文界面里字距过松，像终端输出；
+            // tnum 只固定数字宽度，中文字形仍走 SansSerif。
+            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(

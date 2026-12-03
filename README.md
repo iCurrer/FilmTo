@@ -81,7 +81,8 @@ Filmto/
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层职责、依赖方向、数据流、DI、测试分层 | 新增任何功能前 |
 | [docs/CODING_STYLE.md](docs/CODING_STYLE.md) | Kotlin / Compose / 命名 / 注释规范 | 提交代码前 |
 | [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) | 分支模型、提交信息、版本号 | 每次提交前 |
-| [docs/DESIGN_BASELINE.md](docs/DESIGN_BASELINE.md) | 配色、排版、间距、首页结构、卡片规格 | 改界面时 |
+| [docs/DESIGN_BASELINE.md](docs/DESIGN_BASELINE.md) | 配色、排版、间距、首页结构、卡片规格、对比度实测 | 改界面时 |
+| [docs/UI_REVIEW.md](docs/UI_REVIEW.md) | 首页 UI 审查记录：P0/P1/P2 问题单、修法与对比度计算 | 改界面前先看有没有已登记的问题 |
 | [docs/reference/design/](docs/reference/design/) | 设计稿原件（首页 V1 预览） | 需要对照视觉时 |
 | [AGENTS.md](AGENTS.md) | AI 编程 Agent 的硬性施工约束 | 使用 AI 辅助开发时 |
 

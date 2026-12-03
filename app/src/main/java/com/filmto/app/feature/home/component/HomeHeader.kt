@@ -2,12 +2,14 @@ package com.filmto.app.feature.home.component
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,19 +54,23 @@ fun HomeHeader(
             )
         }
 
+        // 线性（Outlined）而非实心（Filled）：Dock 与页面内所有图标都是 1.5dp 线性，
+        // 顶栏用实心会出现「同一屏两套图标语言」（§7）。Outlined 在 material-icons-core
+        // 里已存在，不引入 extended 包、不增加包体。
         IconButton(onClick = onSearchClick) {
             Icon(
-                imageVector = Icons.Filled.Search,
+                imageVector = Icons.Outlined.Search,
                 contentDescription = stringResource(R.string.home_action_search),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
                 tint = MaterialTheme.colorScheme.onSurface,
             )
         }
+        Spacer(modifier = Modifier.width(4.dp))
         IconButton(onClick = onSettingsClick) {
             Icon(
-                imageVector = Icons.Filled.Settings,
+                imageVector = Icons.Outlined.Settings,
                 contentDescription = stringResource(R.string.home_action_settings),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
                 tint = MaterialTheme.colorScheme.onSurface,
             )
         }

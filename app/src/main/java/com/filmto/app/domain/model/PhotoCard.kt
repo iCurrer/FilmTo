@@ -21,8 +21,25 @@ data class PhotoCard(
 ) {
     /**
      * 宽高比，供瀑布流占位使用。
-     * 尺寸异常（0 或负数，例如缩略图生成失败）时回退到 3:4，避免高度为 0 导致卡片塌成一条线。
+     *
+     * 做了两件事，都不能省：
+     * 1. 尺寸异常（0 或负数，例如缩略图生成失败）时回退到 3:4，避免高度为 0 把卡片压成一条线；
+     * 2. 夹到 `0.6..1.6`：全景图（6:1）会让卡片只剩 29dp 高，叠在上面的型号与日期必然溢出；
+     *    超长竖幅（如 6×17 底片拼接）会撑出一整屏，把瀑布流的节奏彻底打断。
+     *    夹取不改变裁切比例，只改变卡片高度——照片本身仍按 `Crop` 居中填充。
      */
     val aspectRatio: Float
-        get() = if (width > 0 && height > 0) width.toFloat() / height.toFloat() else 3f / 4f
+        get() = if (width > 0 && height > 0) {
+            (width.toFloat() / height.toFloat()).coerceIn(MIN_ASPECT_RATIO, MAX_ASPECT_RATIO)
+        } else {
+            3f / 4f
+        }
+
+    private companion object {
+        /** 3:5 竖幅上限，再长就只剩一条缝。 */
+        const val MIN_ASPECT_RATIO = 0.6f
+
+        /** 8:5 横幅上限，保证卡片高度仍容得下两行文字（≥ 109dp @ 175dp 列宽）。 */
+        const val MAX_ASPECT_RATIO = 1.6f
+    }
 }
