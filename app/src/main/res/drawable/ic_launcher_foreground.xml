@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 应用图标前景：胶片齿孔 + 画面框，单色矢量，随自适应图标裁切安全区绘制 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 上排齿孔 -->
+    <path
+        android:fillColor="#F2F0EB"
+        android:pathData="M30,26h8v5h-8z M44,26h8v5h-8z M58,26h8v5h-8z M72,26h8v5h-8z" />
+    <!-- 下排齿孔 -->
+    <path
+        android:fillColor="#F2F0EB"
+        android:pathData="M30,77h8v5h-8z M44,77h8v5h-8z M58,77h8v5h-8z M72,77h8v5h-8z" />
+    <!-- 画面框 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M24,36h60v36h-60z"
+        android:strokeColor="#F2F0EB"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4" />
+    <!-- 光圈 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,44a10,10 0 1,0 0.1,0"
+        android:strokeColor="#F2F0EB"
+        android:strokeWidth="3.5" />
+</vector>

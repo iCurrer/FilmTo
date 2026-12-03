@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Filmto</string>
+
+    <!-- 图库页：基线阶段空态 -->
+    <string name="gallery_empty_title">基线已就绪</string>
+    <string name="gallery_empty_description">工程骨架、分层规则与构建脚本已建立。\n素材库功能等待策划书定稿后接入。</string>
+    <string name="gallery_action_refresh">刷新状态</string>
+</resources>

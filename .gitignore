@@ -1,0 +1,34 @@
+# ===== 构建产物 =====
+build/
+.gradle/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# ===== 本机配置（含绝对路径，绝不能提交）=====
+local.properties
+
+# ===== IDE =====
+*.iml
+.idea/
+# 保留可共享的代码风格与运行配置
+!.idea/codeStyles/
+!.idea/inspectionProfiles/
+
+# ===== 签名与密钥 =====
+*.jks
+*.keystore
+keystore.properties
+signing/
+
+# ===== 工具缓存 =====
+.workbuddy/
+.DS_Store
+Thumbs.db
+
+# ===== 日志与临时文件 =====
+*.log
+*.hprof
