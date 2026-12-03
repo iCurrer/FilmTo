@@ -54,6 +54,8 @@ import com.filmto.app.feature.home.component.FilmtoDock
 import com.filmto.app.feature.home.component.HomeHeader
 import com.filmto.app.feature.home.component.HomeStatsBar
 import com.filmto.app.feature.home.component.PhotoCardItem
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -93,6 +95,10 @@ fun HomeScreen(
     // 悬浮元素（FAB / Dock / Snackbar）都要避开系统导航区
     val navigationBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val dockOccupiedHeight = DockHeight + DockMargin + navigationBarInset
+
+    // 毛玻璃采样源。必须挂在「会滚到 Dock 底下的内容」上：Dock 采样的是已绘制的像素，
+    // 没有 hazeSource 标记时采样为空，Dock 会退化成一整块白板而不是玻璃。
+    val hazeState = rememberHazeState()
 
     // 空库时，空态里已经有一个「导入照片」主按钮；再叠一个 FAB 就是同屏两个同义 CTA，
     // 用户会犹豫该点哪个。空态保留按钮、隐去 FAB。
@@ -166,7 +172,8 @@ fun HomeScreen(
                             onCardClick = { photoId -> onEvent(HomeEvent.CardClick(photoId)) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
+                                .weight(1f)
+                                .hazeSource(hazeState),
                         )
                     }
                 }
@@ -185,6 +192,7 @@ fun HomeScreen(
         FilmtoDock(
             selected = HomeTab.HOME,
             onSelect = { tab -> onEvent(HomeEvent.TabSelect(tab)) },
+            glassBackdrop = hazeState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp)

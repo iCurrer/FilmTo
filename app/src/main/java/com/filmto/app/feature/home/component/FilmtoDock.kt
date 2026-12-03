@@ -28,7 +28,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
+import com.filmto.app.core.ui.glass.rememberDockGlassStyle
 import com.filmto.app.feature.home.HomeTab
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.hazeBlur
 
 /** Dock 高度，同时被首页内容区的底部留白引用，避免两处写不同数值导致遮挡。 */
 val DockHeight = 64.dp
@@ -52,28 +56,45 @@ private val dockEntries = listOf(
 /**
  * 悬浮 Dock（DESIGN_BASELINE §6）。
  *
- * **M1 用实心，不用半透明**。原方案（92% 不透明）在没有模糊的前提下不成立：
- * 照片会从 Dock 底下透出来 8%，看起来不是「玻璃」而是「渲染串了」。
- * 半透明只在背后有模糊把内容打散时才成立；没有模糊就用 100% 不透明的
- * `surface` + 1dp `Hairline` 描边 + 内高光，层级感由阴影与边界给。
+ * 材质由 [glassBackdrop] 决定：
+ * - 传入 `HazeState`：真毛玻璃（Haze 2.2.0，模糊 24dp + 白霜 86%）。调用方必须同时把
+ *   滚动内容标记为 `hazeSource`，否则采样源为空，Dock 会变成一块纯白板。
+ * - 传 `null`：实心 `surface`。用于 @Preview 和后续没有滚动内容的页面。
  *
- * 引入真毛玻璃前必须先过 §11 R2 的帧率实测，且需要你批准新增依赖（haze）。
+ * **不要在没有模糊的情况下用半透明**（UI_REVIEW P0-4）：照片会从底下透出 8%，
+ * 观感不是玻璃而是「渲染串了」。半透明只在背后有模糊把内容打散时才成立。
+ *
+ * Android 11 及以下没有模糊：Haze 会走 [com.filmto.app.core.ui.glass.rememberDockGlassStyle]
+ * 里的 `fallbackColorEffect`（98% 白），视觉上等价于实心 + 描边。
  */
 @Composable
 fun FilmtoDock(
     selected: HomeTab,
     onSelect: (HomeTab) -> Unit,
     modifier: Modifier = Modifier,
+    glassBackdrop: HazeState? = null,
 ) {
     val shape = RoundedCornerShape(percent = 50)
+    val glassStyle = rememberDockGlassStyle()
+
+    // 有采样源才上模糊；否则退回实心。两者都不需要调用方再额外画背景。
+    val surfaceModifier = if (glassBackdrop != null) {
+        Modifier.hazeBlur(
+            input = HazeInput.Backdrop(glassBackdrop),
+            style = glassStyle,
+        )
+    } else {
+        Modifier.background(MaterialTheme.colorScheme.surface)
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(DockHeight)
             .shadow(elevation = 8.dp, shape = shape, clip = false)
+            // clip 必须在 hazeBlur 之前：模糊只在胶囊形状内可见，否则会画成矩形
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
+            .then(surfaceModifier)
             .border(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant, shape = shape)
             .padding(horizontal = 4.dp)
             .selectableGroup(),

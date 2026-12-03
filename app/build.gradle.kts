@@ -81,6 +81,10 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.androidx.exifinterface)
 
+    // 毛玻璃：只给 Dock 用（DESIGN_BASELINE §6）。模块拆分的意义就是别把 glass 一起拖进来。
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
