@@ -74,6 +74,10 @@ private val PrintShape = RoundedCornerShape(4.dp)
  * 「白边相纸 + 原色照片 + 底部叠字」三段：白边给出实体照片的物理感，
  * 画面保持原色不做任何滤镜，文字压在底部渐变上保证可读。
  *
+ * **照片不裁切（D26）**：容器比例由 `CollageGeometry` 按原图比例反解，图片用 `Fit` 落进去。
+ * 一张 3:2 的横片就是 3:2，一张 6×6 的方片就是方的——胶片档案的意义在于「这一帧本来是什么」，
+ * 为凑整齐的网格去改画幅，等于把原始信息当噪音处理掉。
+ *
  * ## 三个不能省的保护
  *
  * 1. **渐变只在有文字时画**：渐变存在的唯一目的是让白字可读。当前导入链路尚未关联胶卷，
@@ -147,7 +151,11 @@ fun PhotoCardItem(
                     AsyncImage(
                         model = File(card.thumbnailPath),
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                        // 原画幅（D26）：容器比例由原图比例反解而来，两者严格一致，
+                        // 因此 Fit 的结果就是「填满且不裁一丝」——Crop 在这里虽然视觉相同，
+                        // 但一旦哪天上游比例算错，Crop 会静默裁掉照片，Fit 只会留白。
+                        // 宁可露出问题，也不要悄悄吃掉画面。
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

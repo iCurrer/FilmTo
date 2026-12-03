@@ -14,7 +14,8 @@ import org.junit.Test
  *    在某种屏幕宽度或某个角度下才会出现。
  * 3. **组高够用**：组高必须覆盖每张照片的包围盒底边，否则下一组会压上来。
  * 4. **稳定性**：倾角只由 photoId 决定。依赖下标或随机数会让滚动中的照片自己跳。
- * 5. **比例有规律**：吸附到预设集合，且同组两张不能同比例，否则那一组读成表格。
+ * 5. **原画幅**：卡片比例必须等于原图比例。吸附到预设档位等于悄悄改画幅，
+ *    再配上 Crop 就是实打实的裁切（D26）。
  */
 class CollageGeometryTest {
 
@@ -110,30 +111,40 @@ class CollageGeometryTest {
     }
 
     @Test
-    fun `比例吸附到预设集合且同组不同档`() {
-        val presets = setOf(0.75f, 0.8f, 1f, 1.5f)
-        val aspects = floatArrayOf(0.42f, 0.6f, 0.78f, 1f, 1.3f, 2f, 2.4f)
+    fun `卡片比例等于原图比例`() {
+        // 覆盖真实胶片画幅：XPan 的长条、120 的方形与 4:3、135 的 3:2
+        val aspects = floatArrayOf(0.4f, 0.42f, 0.66f, 0.75f, 0.78f, 1f, 1.33f, 1.5f, 2f, 2.5f)
 
         for (index in 0 until 16) {
             for (a in aspects) {
                 for (b in aspects) {
                     val slots = group(index, a, b).slots
-                    slots.forEach { slot ->
-                        val aspect = slot.widthDp / slot.heightDp
-                        assertTrue(
-                            "实际比例 $aspect 不在预设集合里（a=$a b=$b）",
-                            presets.any { abs(it - aspect) < 0.005f },
-                        )
-                    }
-                    // 同组两张必须错开一档，否则这一组读成一格表格
-                    val first = slots[0].widthDp / slots[0].heightDp
-                    val second = slots[1].widthDp / slots[1].heightDp
-                    assertTrue(
-                        "同组比例相同：$first vs $second（a=$a b=$b）",
-                        abs(first - second) > 0.01f,
+                    assertEquals(
+                        "原图 $a 被改写成了 ${slots[0].widthDp / slots[0].heightDp}（b=$b）",
+                        a,
+                        slots[0].widthDp / slots[0].heightDp,
+                        0.005f,
+                    )
+                    assertEquals(
+                        "原图 $b 被改写成了 ${slots[1].widthDp / slots[1].heightDp}（a=$a）",
+                        b,
+                        slots[1].widthDp / slots[1].heightDp,
+                        0.005f,
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun `非法比例回退到 3比4 而不是算出零或 NaN`() {
+        listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY).forEach { bad ->
+            val slot = computeCollageGroup(
+                groupIndex = 0,
+                photos = listOf(CollagePhoto(photoId = 1L, rawAspectRatio = bad)),
+                availableWidthDp = width,
+            ).slots.single()
+            assertEquals("bad=$bad", 0.75f, slot.widthDp / slot.heightDp, 0.005f)
         }
     }
 

@@ -43,7 +43,7 @@ import kotlin.math.sin
  */
 data class CollagePhoto(
     val photoId: Long,
-    /** 原始宽高比 W/H。只用来判断横竖与吸附方向，不直接决定卡片尺寸。 */
+    /** 原始宽高比 W/H。**直接决定卡片比例与尺寸**（D26 原画幅，不吸附）。 */
     val rawAspectRatio: Float,
 )
 
@@ -119,7 +119,7 @@ private const val TILT_CENTER = 4
  * 计算一组的排布。
  *
  * @param groupIndex 组序号（0 起）。**它只驱动组级参数**（漂移、接缝、错位）；
- *   每张照片的倾角与比例吸附只由 `photoId` 决定，所以数据变动时照片不会「换个角度」，
+ *   每张照片的倾角由 `photoId` 决定、画幅由原图决定，所以数据变动时照片不会「换个角度」，
  *   只会沿斜轴轻微平移。
  * @param photos 该组的照片，1 或 2 张（2 张以上只取前 2 张，不静默堆叠）
  * @param availableWidthDp 照片墙的可用宽度（已扣掉页面左右边距）
@@ -145,7 +145,10 @@ fun computeCollageGroup(
     val stagger = wave * STAGGER_DP
 
     val members = photos.take(2)
-    val aspects = resolvePairAspects(members)
+    // 原画幅：直接用每张照片自己的比例，不做档位吸附（D26）。
+    // 吸附会把 3:2 的横图改写成 3:4，配上 Crop 就是实打实的裁切；
+    // 胶片档案的价值恰恰在于「这一帧本来是什么比例」。
+    val aspects = FloatArray(members.size) { saneAspect(members[it].rawAspectRatio) }
 
     val gapHalf = PAIR_GAP_DP / 2f
     val firstBoxWidth = if (members.size == 1) {
@@ -219,48 +222,18 @@ fun computeCollageGroup(
 }
 
 /**
- * 比例吸附：把原图比例归到几个**视觉预设**上，而不是直接用原比例。
+ * 比例合法性兜底（D26：原画幅，不吸附）。
  *
- * 直接用原比例会出现大量 2.7:1 的全景与 0.42:1 的拼接长条，
- * 照片墙的节奏会被极扁/极长的条目撕碎。预设取用户口径：
- * 主竖版 3:4、辅竖版 4:5、横版 3:2、方形 1:1。
+ * 这里**不做任何视觉归一**：3:2 就按 3:2 画，6×6 就按 1:1 画。
+ * 只挡住坏数据——尺寸为 0（缩略图生成失败）或非有限值时回退到 3:4，
+ * 否则卡片宽高会算出 0 或 NaN。
  *
- * 同组两张吸附到同一档时把第二张挪到相邻档：一组的两个尺寸完全相同，
- * 那一组就读成一格表格，失去拼贴的错落感。
+ * 常见比例（135 的 3:2、120 的 1:1 与 4:3、XPan 的 1:2.7）之间的高度差本来就大，
+ * 这是照片墙的真实节奏，不是需要被「修正」的缺陷。夹取上限只在 [CollagePhoto] 的
+ * 入口侧（`PhotoCard.rawAspectRatio`）做，目的是防一组长得撑满整屏，不是改画幅。
  */
-private fun resolvePairAspects(members: List<CollagePhoto>): FloatArray {
-    if (members.isEmpty()) return FloatArray(0)
-    val first = snapAspect(members[0].rawAspectRatio)
-    if (members.size == 1) return floatArrayOf(first)
-
-    var second = snapAspect(members[1].rawAspectRatio)
-    if (second == first) second = neighbourAspect(second)
-    return floatArrayOf(first, second)
-}
-
-private fun snapAspect(raw: Float): Float = when {
-    !raw.isFinite() || raw <= 0f -> PORTRAIT_TIGHT
-    // 横版：3:2，节奏变化用
-    raw >= 1.1f -> LANDSCAPE
-    // 接近方形（0.95–1.1）：方形
-    raw >= 0.95f -> SQUARE
-    // 竖版里再分两档：比 0.775 更窄用 3:4，否则 4:5
-    raw >= 0.775f -> PORTRAIT_LOOSE
-    else -> PORTRAIT_TIGHT
-}
-
-/** 同一档位的替代值：优先换到同竖向的邻居，横版换方形。 */
-private fun neighbourAspect(aspect: Float): Float = when (aspect) {
-    PORTRAIT_TIGHT -> PORTRAIT_LOOSE
-    PORTRAIT_LOOSE -> PORTRAIT_TIGHT
-    LANDSCAPE -> SQUARE
-    else -> PORTRAIT_LOOSE
-}
-
-private const val PORTRAIT_LOOSE = 0.8f // 4:5
-private const val PORTRAIT_TIGHT = 0.75f // 3:4
-private const val SQUARE = 1f
-private const val LANDSCAPE = 1.5f // 3:2
+private fun saneAspect(raw: Float): Float =
+    if (raw.isFinite() && raw > 0.01f) raw else 0.75f
 
 /**
  * 由照片 id 推出稳定倾角。
