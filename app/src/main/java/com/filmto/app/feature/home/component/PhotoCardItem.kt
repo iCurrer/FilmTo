@@ -26,7 +26,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -50,9 +49,9 @@ import java.time.format.DateTimeFormatter
  * 首页照片卡片（DESIGN_BASELINE §5 / §5.1）。
  *
  * 三个关键实现约定：
- * 1. **旋转只作用于绘制层**：`clickable` 挂在外层未旋转的 Box 上，旋转放在内层
- *    `graphicsLayer`。若把 clickable 放在旋转层，命中区域会跟着倾斜，
- *    相邻卡片在斜角处会互相抢点击。
+ * 1. **卡片自身不旋转**。倾斜由整个瀑布流容器统一旋转完成（见 `HomeScreen.PhotoGrid`），
+ *    卡片如果自己再转一次，两列就会歪成两个方向、看起来像没对齐。
+ *    斜向命中区由容器的 `graphicsLayer` 反变换处理，本组件不需要关心。
  * 2. **渐变不透明度是下限不是审美选择**：白字压在雪景/白墙上只能靠遮罩保证可读
  *    （§11 R1）。要动 0.72 这个值，必须先在亮样张上测过对比度。
  * 3. **没有文字就不画渐变**：渐变存在的唯一目的是让文字可读。当前导入链路尚未读取
@@ -62,7 +61,6 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun PhotoCardItem(
     card: PhotoCard,
-    rotationDegrees: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -105,7 +103,6 @@ fun PhotoCardItem(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { rotationZ = rotationDegrees }
                 .shadow(elevation = 4.dp, shape = shape, clip = false)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),

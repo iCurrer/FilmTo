@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -37,6 +39,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +49,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
+import com.filmto.app.core.ui.layout.computeRotatedGridGeometry
 import com.filmto.app.core.ui.theme.FilmtoTheme
 import com.filmto.app.domain.model.HomeSummary
 import com.filmto.app.domain.model.PhotoCard
@@ -59,14 +64,27 @@ import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+/** 瀑布流左右外边距。 */
+private val GridScreenPadding = 16.dp
+
 /**
  * 列间距 / 行间距（DESIGN_BASELINE §5）。
  *
- * 12dp 而不是 8dp：±2° 旋转会让卡片外接框横向多出约 `高 × sin2°`，
- * 4:5 卡片（175×219dp）两侧各外扩 3.8dp。列间距若只留 8dp，相邻卡片在视觉上会相触
- * （8 − 7.6 ≈ 0.4dp），既没有"错位档案感"，也让点击边界更难判断。
+ * 因为整个网格作为一个整体旋转，卡片之间不再需要额外补偿角部外扩：
+ * 旋转是刚体变换，相邻卡片的相对距离不变。12dp 就是真正的视觉间隙。
  */
 private val CardSpacing = 12.dp
+
+/**
+ * 瀑布流整体的倾斜角（负值 = 逆时针，内容向右上翘）。
+ *
+ * 这是 D11 的「斜向排布 + 斜向滚动」，不是「每张卡自己转一点」：
+ * 整个网格容器一起旋转，于是两列共同构成一条斜轴，滚动方向也随之倾斜。
+ *
+ * 8° 是起点值：低于 6° 在长列表里会被读成「没对齐」，高于 12° 会让卡片里的
+ * 中文小字明显歪斜、深度观感变成「整页拍歪了」。真机校准后回写。
+ */
+private const val GridRotationDegrees = -8f
 
 /** FAB 尺寸：Snackbar 要让出它的高度，避免提示条压住 FAB。 */
 private val FabSize = 56.dp
@@ -213,7 +231,25 @@ fun HomeScreen(
     }
 }
 
-/** 双列瀑布流。卡片旋转由索引奇偶交替决定，不追求严格按列。 */
+/**
+ * 斜向双列瀑布流（D11 / D20）。
+ *
+ * **做法：旋转整个滚动容器，而不是旋转每张卡片。**
+ * 卡片各自加 `rotationZ` 只会得到「两列各歪一个方向」；把 `LazyVerticalStaggeredGrid`
+ * 整体旋转 θ，两列才共同构成一条斜轴，滚动方向也随之倾斜——这才是「整个斜着」。
+ *
+ * 代价与对策，三条都必须成立否则会露出破绽：
+ * 1. **必须放大内层**。矩形旋转后包围盒变大，若内层仍等于视口尺寸，四个角会露出空白。
+ *    内层尺寸按包围盒公式反算，多出来的部分用 `contentPadding` 吃掉。
+ * 2. **列宽要守住**。多出的宽度若直接变成内容宽度，卡片会从 174dp 胀到 230dp 左右，
+ *    一屏少看到一张。所以把 `(gridWidth − viewportWidth) / 2` 全部塞进左右 padding，
+ *    旋转后的列宽仍等于正交版的 `(viewportWidth − 32 − 12) / 2`。
+ * 3. **命中区由 Compose 自动反变换**。`graphicsLayer` 的旋转变换会参与 pointer input
+ *    的坐标逆变换，所以点击命中依然准确，不需要额外做倾斜命中检测。
+ *
+ * 视觉代价照实说：卡片内的文字会跟着倾斜 θ。这是「整体斜」的必然结果，
+ * 不倾斜文字就只能倾斜排布（自绘布局），那是另一套成本。
+ */
 @Composable
 private fun PhotoGrid(
     cards: List<PhotoCard>,
@@ -221,30 +257,42 @@ private fun PhotoGrid(
     onCardClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyVerticalStaggeredGrid(
-        // Adaptive 而不是 Fixed(2)：竖屏仍是 2 列（(390−32−12)/2 = 173dp），
-        // 折叠屏展开、平板与横屏会自动升到 4–5 列。Fixed(2) 在横屏会出现
-        // 单张卡片宽达 400dp 的荒谬版式。
-        columns = StaggeredGridCells.Adaptive(minSize = 156.dp),
-        modifier = modifier,
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 4.dp,
-            bottom = contentBottomPadding,
-        ),
-        horizontalArrangement = Arrangement.spacedBy(CardSpacing),
-        verticalItemSpacing = CardSpacing,
-    ) {
-        itemsIndexed(
-            items = cards,
-            key = { _, card -> card.id },
-        ) { index, card ->
-            PhotoCardItem(
-                card = card,
-                rotationDegrees = if (index % 2 == 0) -2f else 2f,
-                onClick = { onCardClick(card.id) },
-            )
+    BoxWithConstraints(modifier = modifier.clipToBounds()) {
+        val geometry = computeRotatedGridGeometry(
+            viewportWidthDp = maxWidth.value,
+            viewportHeightDp = maxHeight.value,
+            angleDegrees = GridRotationDegrees,
+        )
+
+        LazyVerticalStaggeredGrid(
+            // Adaptive 而不是 Fixed(2)：竖屏仍是 2 列，折叠屏展开、平板与横屏会自动升到 4–5 列。
+            // Fixed(2) 在横屏会出现单张卡片宽达 400dp 的荒谬版式。
+            columns = StaggeredGridCells.Adaptive(minSize = 156.dp),
+            modifier = Modifier
+                // requiredSize 而不是 size：父约束只有视口那么大，必须让内层主动超出
+                .requiredSize(width = geometry.widthDp.dp, height = geometry.heightDp.dp)
+                .align(Alignment.Center)
+                .graphicsLayer { rotationZ = GridRotationDegrees },
+            contentPadding = PaddingValues(
+                start = geometry.horizontalInsetDp.dp + GridScreenPadding,
+                end = geometry.horizontalInsetDp.dp + GridScreenPadding,
+                // 顶部同理多吃一份 verticalInset：旋转后内容的上边界是斜的，
+                // 不留够会在左上角最早露出空白
+                top = geometry.verticalInsetDp.dp + 12.dp,
+                bottom = geometry.verticalInsetDp.dp + contentBottomPadding,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(CardSpacing),
+            verticalItemSpacing = CardSpacing,
+        ) {
+            itemsIndexed(
+                items = cards,
+                key = { _, card -> card.id },
+            ) { _, card ->
+                PhotoCardItem(
+                    card = card,
+                    onClick = { onCardClick(card.id) },
+                )
+            }
         }
     }
 }
