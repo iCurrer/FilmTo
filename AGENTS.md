@@ -12,11 +12,11 @@
 
 ## 当前项目状态
 
-- 阶段：**M1 开工前**。工程骨架可用，业务功能未接入；主题已按 D10 重写为浅色极简。
-- **需求已定稿**：`docs/PRD.md`（需求基线）+ `docs/DATA_MODEL.md`（实体与字段）+ `docs/DECISIONS.md`（决策登记）+ `docs/DESIGN_BASELINE.md`（视觉与首页规格）。
-- `domain/`、`data/` 目录仍为空，等待 M1 开工。
-- **M1 无阻塞决策**。D09–D12、D17、D18 均已确认，可按 `PRD.md §4 F1` 与 `DATA_MODEL.md` 建模。
-- 首页视觉以 `docs/DESIGN_BASELINE.md §5 / §10` 为准。`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**——图上标题「胶片档案」已作废（D09 为 Filmto），图上卡片出界也已作废。
+- 阶段：**M1 进行中**。
+- **已实现**：`data/local`（13 表 + 5 DAO）· `data/media/PhotoImporter`（副本复制、SHA-256 摘要、EXIF 方向校正的缩略图）· `data/repository` 三个实现 · `domain`（模型/接口/两个 UseCase）· `feature/home` 首页六区块（标题区、统计条、双列瀑布流、FAB、三入口 Dock、空/错/载入三态）· Photo Picker 导入链路。
+- **未实现**（不要假装存在）：照片详情页、胶卷页、更多页、EXIF 拍摄时间、导入进度与取消、Dock 背景模糊、删除与编辑。
+- 首页视觉以 `DESIGN_BASELINE §5 / §10` 为准；`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**（图上标题「胶片档案」已作废，卡片出界已作废）。
+- 新增页面的接入方式：feature 四件套 → 用例进 `AppContainer` → 在 `FilmtoApp.kt` 挂载。禁止在页面内部自行导航。
 
 ## 硬性约束
 

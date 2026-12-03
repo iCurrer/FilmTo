@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.filmto.app.data.local.entity.PhotoAssetEntity
 import com.filmto.app.data.local.entity.PhotoRecordEntity
+import com.filmto.app.data.local.model.PhotoCardRow
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -45,4 +46,36 @@ interface PhotoRecordDao {
      */
     @Query("SELECT COUNT(*) FROM photo_records WHERE isPrimaryForFrame = 1 OR frameId IS NULL")
     fun observeVisibleCount(): Flow<Int>
+
+    /**
+     * 首页瀑布流卡片。
+     *
+     * 关联路径：照片 → 资产（取缩略图与尺寸）→ 胶卷（可为空）→ 型号（可为空）。
+     * 用 LEFT JOIN 而不是 INNER JOIN：无胶卷关联的历史补档照片必须也能出现在瀑布流里，
+     * 否则用户导入完照片却看不到任何东西。
+     *
+     * 排序用 `COALESCE(shotAt, createdAt)`：未填拍摄日期的照片按导入时间排，
+     * 始终排在按拍摄日期排的后面是不可能的——只能保证"有日期的按日期、没日期的按导入顺序"混排。
+     */
+    @Query(
+        """
+        SELECT p.id AS id,
+               a.thumbnailPath AS thumbnailPath,
+               a.width AS width,
+               a.height AS height,
+               s.brand AS filmBrand,
+               s.model AS filmModel,
+               p.shotAt AS shotAt,
+               p.locationText AS locationText,
+               p.frameNo AS frameNo
+        FROM photo_records p
+        INNER JOIN photo_assets a ON a.id = p.assetId
+        LEFT JOIN film_rolls r ON r.id = p.filmRollId
+        LEFT JOIN film_stocks s ON s.id = r.filmStockId
+        WHERE p.isPrimaryForFrame = 1 OR p.frameId IS NULL
+        ORDER BY COALESCE(p.shotAt, p.createdAt) DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeCards(limit: Int): Flow<List<PhotoCardRow>>
 }

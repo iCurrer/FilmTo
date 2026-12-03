@@ -2,7 +2,7 @@
 
 面向胶卷摄影爱好者的素材图库管理应用（Android）。
 
-当前阶段：**M1 开工前**。工程骨架、构建脚本、分层规则已建立；需求已沉淀为 `docs/PRD.md`，数据模型与决策清单同步产出；首页视觉稿已归档并提炼为规格。**M1 无阻塞决策**，可直接开始按 `docs/DATA_MODEL.md` 建 Room 实体与导入链路。
+当前阶段：**M1 进行中**。首页六区块、13 张表的 Room 数据层、Photo Picker 导入链路（复制副本 + 缩略图 + SHA-256 去重）已跑通并通过构建验证。尚未实现：照片详情页、胶卷页、EXIF 拍摄时间解析、导入进度、Dock 背景模糊。
 
 ---
 
@@ -48,17 +48,23 @@ export JAVA_HOME="D:\software\Android\Android Studio\jbr"
 ```
 Filmto/
 ├── app/
+│   ├── schemas/                      # Room 导出的表结构，迁移校验用（勿删、勿覆盖历史版本）
 │   └── src/main/java/com/filmto/app/
 │       ├── FilmtoApplication.kt      # 入口，仅装配依赖容器
 │       ├── MainActivity.kt           # 唯一 Activity
-│       ├── FilmtoApp.kt              # 根 Composable / 路由表所在地
-│       ├── core/                     # 跨 feature 的公共基础设施
-│       │   ├── di/                   # 手动依赖容器
+│       ├── FilmtoApp.kt              # 根 Composable：取容器、消费副作用、路由表所在地
+│       ├── core/
+│       │   ├── di/                   # 手动依赖容器（唯一装配点）
 │       │   └── ui/theme/             # 颜色、字体、主题
-│       ├── data/                     # 数据层（待业务接入后填充）
-│       ├── domain/                   # 领域层（待业务接入后填充）
-│       └── feature/                  # 按功能垂直切分
-│           └── gallery/              # 图库页：UiState / Event / ViewModel / Screen
+│       ├── data/
+│       │   ├── local/                # Room：entity / dao / 查询投影 / 数据库
+│       │   ├── media/                # PhotoImporter：副本复制、摘要、缩略图
+│       │   └── repository/           # domain 接口的实现
+│       ├── domain/
+│       │   ├── model/                # 不可变领域模型与枚举（无 Android 依赖）
+│       │   ├── repository/           # 只有接口
+│       │   └── usecase/              # ObserveHomeFeed / ImportPhotos
+│       └── feature/home/             # 首页四件套 + component/（卡片、统计条、Dock）
 ├── docs/                             # 架构、代码规范、Git 流程、视觉基线
 │   └── reference/                    # 原始策划书与设计稿原件（不是规格）
 ├── gradle/libs.versions.toml          # 唯一的依赖版本来源
@@ -89,4 +95,7 @@ Filmto/
 | 浅色极简主题 | 按 D10 重写后已实施：白墙 + 黑白 UI，照片是唯一彩色来源 | 产品要求跟随系统深浅色时 |
 | 三入口底部导航 | D17 定：影集等低频入口收进「更多」，Dock 更干净 | 影集使用频率接近胶卷时 |
 | 首页正交双列 + 绘制层旋转 | 拿到倾斜档案观感，不付自绘布局代价 | 斜向滚动 Spike 通过后（D11） |
+| Dock 无背景模糊 | Compose 无公开的背景模糊 API，当前用 92% 不透明实心（即文档里的降级形态） | 引入库并通过帧率实测后 |
+| 导入单次上限 30 张 | 尚无进度条与取消，大批量会让人以为卡死 | 做进度与取消后放开 |
+| 暂不解析 EXIF | 拍摄时间留空，卡片只按导入顺序排列 | M1.2 接 `DateTimeOriginal` |
 | 锁定依赖版本 | 保证可复现构建；不追最新 | 见 ARCHITECTURE.md §7 升级流程 |

@@ -2,8 +2,40 @@
 <resources>
     <string name="app_name">Filmto</string>
 
-    <!-- 图库页：基线阶段空态 -->
-    <string name="gallery_empty_title">基线已就绪</string>
-    <string name="gallery_empty_description">工程骨架、分层规则与构建脚本已建立。\n素材库功能等待策划书定稿后接入。</string>
-    <string name="gallery_action_refresh">刷新状态</string>
+    <!-- 首页标题区 -->
+    <string name="home_title">Filmto</string>
+    <string name="home_subtitle">记录每一卷胶片的时光</string>
+    <string name="home_action_search">搜索</string>
+    <string name="home_action_settings">设置</string>
+
+    <!-- 首页统计条 -->
+    <string name="home_stat_rolls">已拍摄卷</string>
+    <string name="home_stat_photos">照片总数</string>
+    <string name="home_stat_cameras">相机设备</string>
+    <!-- 三项合并为一个无障碍节点，否则读屏会念出三段孤立的数字 -->
+    <string name="home_stats_a11y">已拍摄卷 %1$d，照片总数 %2$d，相机设备 %3$d</string>
+
+    <!-- 首页照片卡片 -->
+    <string name="home_card_frame_badge_a11y">第 %1$d 帧</string>
+    <string name="home_card_date_location">%1$s · %2$s</string>
+
+    <!-- 首页状态 -->
+    <string name="home_loading_a11y">正在读取档案</string>
+    <string name="home_empty_title">还没有照片</string>
+    <string name="home_empty_description">从相册导入扫描件，就能开始建立第一份档案</string>
+    <string name="home_empty_action">导入照片</string>
+    <string name="home_error_title">档案读取失败</string>
+    <string name="home_error_description">数据可能正在迁移，或设备存储空间不足</string>
+    <string name="home_error_action">重试</string>
+    <string name="home_import">导入照片</string>
+    <string name="home_import_done">已导入 %1$d 张照片</string>
+    <string name="home_import_result">已导入 %1$d 张 · 重复 %2$d 张 · 失败 %3$d 张</string>
+
+    <!-- 底部导航 -->
+    <string name="home_tab_home">首页</string>
+    <string name="home_tab_film">胶卷</string>
+    <string name="home_tab_more">更多</string>
+
+    <!-- 通用 -->
+    <string name="common_feature_pending">该功能将在后续版本接入</string>
 </resources>

@@ -1,0 +1,36 @@
+package com.filmto.app.domain.repository
+
+import com.filmto.app.domain.model.ImportResult
+import com.filmto.app.domain.model.PhotoCard
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * 照片档案的读取契约（domain 只定义接口，实现见 `data/repository`）。
+ *
+ * 所有方法返回 [Flow]：首页数据随导入、编辑、删除实时变化，一次性读取会导致界面停在旧快照。
+ */
+interface PhotoRepository {
+
+    /**
+     * 首页瀑布流卡片。
+     *
+     * 只返回主版本（含未关联帧的独立照片），一帧多扫描图时不会重复出现（DATA_MODEL §2 C2）。
+     *
+     * @param limit 单次加载上限。首页是"最近拍摄的若干张"而非全量列表，
+     *   全量浏览由独立的分页入口承担。
+     */
+    fun observeCards(limit: Int): Flow<List<PhotoCard>>
+
+    /** 照片总数，与 [observeCards] 的口径一致（只计主版本）。 */
+    fun observeVisibleCount(): Flow<Int>
+
+    /**
+     * 批量导入照片。
+     *
+     * 参数是 URI 字符串而不是 `android.net.Uri`：domain 层不允许依赖 Android 类型（R1），
+     * 解析与读取由 data 层完成。
+     *
+     * 实现约定：单张失败不影响其余，最终汇总计数返回；同一文件重复导入按 checksum 跳过。
+     */
+    suspend fun importPhotos(uris: List<String>): ImportResult
+}

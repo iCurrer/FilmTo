@@ -81,8 +81,14 @@ class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    // 数据 → 仓储 → 用例，只能向下组装
     val database: FilmtoDatabase by lazy { FilmtoDatabase.build(appContext) }
-    val filmRepository: FilmRepository by lazy { OfflineFilmRepository(database) }
+    val mediaRoot: File by lazy { File(appContext.filesDir, "media") }
+    val photoImporter: PhotoImporter by lazy { PhotoImporter(appContext, mediaRoot) }
+    val photoRepository: PhotoRepository by lazy { OfflinePhotoRepository(...) }
+
+    val observeHomeFeedUseCase: ObserveHomeFeedUseCase by lazy { ... }
+    val importPhotosUseCase: ImportPhotosUseCase by lazy { ... }
 }
 ```
 
