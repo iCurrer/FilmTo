@@ -43,7 +43,7 @@ import com.filmto.app.R
 import com.filmto.app.core.ui.theme.FilmtoTheme
 import com.filmto.app.domain.model.HomeSummary
 import com.filmto.app.domain.model.PhotoCard
-import com.filmto.app.feature.home.component.DiagonalPhotoWall
+import com.filmto.app.feature.home.component.InfinitePhotoCanvas
 import com.filmto.app.feature.home.component.DockHeight
 import com.filmto.app.feature.home.component.DockMargin
 import com.filmto.app.feature.home.component.FilmtoDock
@@ -70,9 +70,12 @@ private const val MAX_IMPORT_ITEMS = 30
  * 结构对应 DESIGN_BASELINE §10 的六个区块。Screen 只接收 UiState 与事件回调，
  * 不发请求、不做业务判断，因此任意状态都能被 @Preview 直接渲染。
  *
- * **容器边界（D22 / D25）**：倾斜是**每张照片自己的姿态**，挂在卡片自身的
- * `graphicsLayer` 上，由 [DiagonalPhotoWall] 内部施加。顶栏、统计条、FAB、Dock、Snackbar
+ * **容器边界（D22 / D25 / D27）**：倾斜是**每张照片自己的姿态**，挂在卡片自身的
+ * `graphicsLayer` 上，由 [InfinitePhotoCanvas] 内部施加。顶栏、统计条、FAB、Dock、Snackbar
  * 都是普通兄弟节点、一律水平。
+ *
+ * 照片墙本身是一块**二维可拖动画布**（D27）：上下左右都能拖，画布约为 2 屏宽。
+ * 它占满标题区以下、Dock 以上的整个区域，所以用 `fillMaxSize()` 而不是固定高度。
  *
  * 不要再给整个网格加统一 `rotationZ`（旧 D20，已作废）：那会让所有卡片倾角一致，
  * 读起来像"拍歪的网格截图"。也不要把照片墙换回 `LazyVerticalStaggeredGrid`：
@@ -164,13 +167,12 @@ fun HomeScreen(
                                 .padding(bottom = dockOccupiedHeight),
                         )
                     } else {
-                        DiagonalPhotoWall(
+                        InfinitePhotoCanvas(
                             cards = state.cards,
                             contentBottomPadding = dockOccupiedHeight + 16.dp,
                             onPhotoClick = onPhotoClick,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
+                                .fillMaxSize()
                                 .hazeSource(hazeState),
                         )
                     }
