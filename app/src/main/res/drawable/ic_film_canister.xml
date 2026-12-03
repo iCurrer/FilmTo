@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  统计条左端的胶卷罐图标（D24）。
+  用三档灰 + 一条白高光画出体积感：设计稿里这枚图标是立体的实物胶卷，
+  而原先复用的线性 ic_tab_film（1.5dp 描边）在 20dp 下只剩一个空框，
+  与"统计卡要有实物感"的意图相反。
+  仍然全部是矢量：不引入位图，任何 dpi 下都清晰。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- 顶部卷轴 -->
+    <path
+        android:fillColor="#9E9E9E"
+        android:pathData="M8,2.5h8a1.5,1.5 0 0 1 1.5,1.5v2h-11v-2a1.5,1.5 0 0 1 1.5,-1.5z" />
+
+    <!-- 罐体 -->
+    <path
+        android:fillColor="#DCDCDC"
+        android:pathData="M6,6h12a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2h-12a2,2 0 0 1 -2,-2v-10a2,2 0 0 1 2,-2z" />
+
+    <!-- 标签带（深色，构成视觉重心） -->
+    <path
+        android:fillColor="#3D3D3D"
+        android:pathData="M6.5,10.5h11a0.5,0.5 0 0 1 0.5,0.5v3a0.5,0.5 0 0 1 -0.5,0.5h-11a0.5,0.5 0 0 1 -0.5,-0.5v-3a0.5,0.5 0 0 1 0.5,-0.5z" />
+
+    <!-- 底部高光：一小道白，制造受光面 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M6.5,17h11a0.5,0.5 0 0 1 0,1h-11a0.5,0.5 0 0 1 0,-1z" />
+</vector>

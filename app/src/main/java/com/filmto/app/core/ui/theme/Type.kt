@@ -27,7 +27,9 @@ val FilmtoTypography = Typography(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 26.sp,
-        lineHeight = 34.sp,
+        // 行高从 34 收到 32（D24）：34 是为了给多行标题留呼吸，但首页标题只有一行，
+        // 多出来的 2dp 全部变成了标题上下的空白，正是"顶部区域太高"的来源之一
+        lineHeight = 32.sp,
     ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,

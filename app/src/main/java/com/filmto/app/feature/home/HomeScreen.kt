@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
@@ -49,7 +48,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
-import com.filmto.app.core.ui.layout.computeRotatedGridGeometry
+import com.filmto.app.core.ui.layout.computeCardScatter
 import com.filmto.app.core.ui.theme.FilmtoTheme
 import com.filmto.app.domain.model.HomeSummary
 import com.filmto.app.domain.model.PhotoCard
@@ -64,30 +63,29 @@ import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/** 瀑布流左右外边距。 */
-private val GridScreenPadding = 16.dp
+/**
+ * 瀑布流左右外边距。
+ *
+ * 14dp 而不是 16dp：留出的空间用来让最外侧卡片的旋转角部**稍微**探出到边距里，
+ * 得到「照片贴着屏幕边缘」的实体感，又不至于把画面主体切掉。
+ */
+private val GridScreenPadding = 14.dp
 
 /**
- * 列间距 / 行间距（DESIGN_BASELINE §5）。
+ * 列间距 / 行间距。
  *
- * 因为整个网格作为一个整体旋转，卡片之间不再需要额外补偿角部外扩：
- * 旋转是刚体变换，相邻卡片的相对距离不变。12dp 就是真正的视觉间隙。
+ * 注意这是**布局盒**之间的间距，不是照片之间的视觉间隙：每张卡片的旋转外扩量
+ * 会从两侧吃掉一部分（见 [computeCardScatter] 的 inset 计算），实际视觉间隙 ≈ 本值 + 2dp 余量。
  */
 private val CardSpacing = 12.dp
 
-/**
- * 瀑布流整体的倾斜角（负值 = 逆时针，内容向右上翘）。
- *
- * 这是 D11 的「斜向排布 + 斜向滚动」，不是「每张卡自己转一点」：
- * 整个网格容器一起旋转，于是两列共同构成一条斜轴，滚动方向也随之倾斜。
- *
- * 8° 是起点值：低于 6° 在长列表里会被读成「没对齐」，高于 12° 会让卡片里的
- * 中文小字明显歪斜、深度观感变成「整页拍歪了」。真机校准后回写。
- */
-private const val GridRotationDegrees = -8f
+/** 平板/折叠屏展开时的列数上限。手机恒为 2 列——照片墙的节奏依赖"两列"，不是"更多列"。 */
+private const val WIDE_SCREEN_MIN_WIDTH_DP = 600f
+private const val PHONE_COLUMN_COUNT = 2
+private const val WIDE_COLUMN_COUNT = 3
 
-/** FAB 尺寸：Snackbar 要让出它的高度，避免提示条压住 FAB。 */
-private val FabSize = 56.dp
+/** FAB 尺寸：48dp。Snackbar 要让出它的高度，避免提示条压住 FAB。 */
+private val FabSize = 48.dp
 
 /**
  * 单次最多选择的张数。
@@ -103,9 +101,10 @@ private const val MAX_IMPORT_ITEMS = 30
  * 结构对应 DESIGN_BASELINE §10 的六个区块。Screen 只接收 UiState 与事件回调，
  * 不发请求、不做业务判断，因此任意状态都能被 @Preview 直接渲染。
  *
- * **容器边界（重要）**：`PhotoGrid` 是全页唯一被旋转的容器。顶栏、统计条、FAB、
- * Dock、Snackbar 全是它的兄弟节点，一律水平摆放。禁止把 `HomeHeader` 或 `FilmtoDock`
- * 挪进 `PhotoGrid` 里——那会把导航栏一起转 8°，读不了也点不准（D22）。
+ * **容器边界（D22 / D24）**：全页没有任何"旋转容器"。倾斜是**每张卡片自己的姿态**，
+ * 顶栏、统计条、FAB、Dock、Snackbar 都是普通兄弟节点、一律水平。
+ * 不要再给整个网格加统一 `rotationZ`：那会让所有卡片倾角一致，读起来像"拍歪的网格截图"，
+ * 而不是"散在桌上的照片"。
  *
  * @param onPhotoClick 点击卡片后的导航动作。**导航属于宿主职责**，所以走参数而不走
  *   [HomeEvent]：ViewModel 不该知道路由，否则它就得持有一个"页面去哪"的知识，
@@ -181,7 +180,7 @@ fun HomeScreen(
                 is HomeUiState.Content -> {
                     HomeStatsBar(
                         summary = state.summary,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
                     )
 
                     if (state.cards.isEmpty()) {
@@ -212,7 +211,7 @@ fun HomeScreen(
                 onClick = requestImport,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = dockOccupiedHeight + 16.dp),
+                    .padding(end = 16.dp, bottom = dockOccupiedHeight + 12.dp),
             )
         }
 
@@ -241,28 +240,22 @@ fun HomeScreen(
 }
 
 /**
- * 斜向双列瀑布流（D11 / D20）。
+ * 双列错位照片墙（D24）。
  *
- * **做法：旋转整个滚动容器，而不是旋转每张卡片。**
- * 卡片各自加 `rotationZ` 只会得到「两列各歪一个方向」；把 `LazyVerticalStaggeredGrid`
- * 整体旋转 θ，两列才共同构成一条斜轴，滚动方向也随之倾斜——这才是「整个斜着」。
+ * **做法：每张卡各自一个确定性倾角 + 垂直错位；不再旋转整个网格。**
+ * 旋转整个网格（旧 D20）会让所有卡片倾角一致，视觉上像"一张拍歪的网格"；
+ * 而实体照片墙的关键恰恰是"每张角度都不一样、又不是随机的"。
  *
- * 代价与对策，三条都必须成立否则会露出破绽：
- * 1. **必须放大内层**。矩形旋转后包围盒变大，若内层仍等于视口尺寸，四个角会露出空白。
- *    内层尺寸按包围盒公式反算，多出来的部分用 `contentPadding` 吃掉。
- * 2. **列宽要守住**。多出的宽度若直接变成内容宽度，卡片会从 174dp 胀到 230dp 左右，
- *    一屏少看到一张。所以把 `(gridWidth − viewportWidth) / 2` 全部塞进左右 padding，
- *    旋转后的列宽仍等于正交版的 `(viewportWidth − 32 − 12) / 2`。
- * 3. **命中区由 Compose 自动反变换**。`graphicsLayer` 的旋转变换会参与 pointer input
- *    的坐标逆变换，所以点击命中依然准确，不需要额外做倾斜命中检测。
+ * 三条必须成立的约束：
+ * 1. **倾角只由 photoId 决定**（见 [computeCardScatter]）。用下标会随数据增删整体错位，
+ *    用随机数会在重组时抖动——两者都会让滚动中的照片"自己动"。
+ * 2. **旋转外扩必须预留**。旋转后包围盒变大，若不把外扩量补进 `padding`，
+ *    相邻卡片的角部会相撞。每张卡按自己的角度与宽高比算出 inset，预留量刚好。
+ * 3. **命中区由 Compose 自动反变换**：单卡上的 `graphicsLayer` 会参与 pointer input
+ *    的坐标逆变换，倾斜后的点击命中仍然准确，不需要额外做倾斜命中检测。
  *
- * 视觉代价照实说：卡片内的文字会跟着倾斜 θ。这是「整体斜」的必然结果，
- * 不倾斜文字就只能倾斜排布（自绘布局），那是另一套成本。
- *
- * **边界**：`graphicsLayer` 只挂在 `LazyVerticalStaggeredGrid` 上，`BoxWithConstraints`
- * 之外的一切（顶栏、统计条、FAB、Dock、Snackbar）都不在旋转层里。所谓「整个斜着」
- * 指的是**整块瀑布流**作为一个刚体旋转，不是整个屏幕旋转——导航栏跟着转就不是设计，
- * 是故障。
+ * 性能说明：每张卡一个 `graphicsLayer`（只在旋转量变化时重建），滚动时是纯位移绘制，
+ * 不做逐帧重排。**帧率仍待真机实测**（本机当前无可用设备）。
  */
 @Composable
 private fun PhotoGrid(
@@ -272,28 +265,26 @@ private fun PhotoGrid(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier.clipToBounds()) {
-        val geometry = computeRotatedGridGeometry(
-            viewportWidthDp = maxWidth.value,
-            viewportHeightDp = maxHeight.value,
-            angleDegrees = GridRotationDegrees,
-        )
+        val columnCount = if (maxWidth.value >= WIDE_SCREEN_MIN_WIDTH_DP) {
+            WIDE_COLUMN_COUNT
+        } else {
+            PHONE_COLUMN_COUNT
+        }
+        val columnWidth = (
+            maxWidth - GridScreenPadding * 2 - CardSpacing * (columnCount - 1)
+            ) / columnCount
+        val columnWidthDp = columnWidth.value
 
         LazyVerticalStaggeredGrid(
-            // Adaptive 而不是 Fixed(2)：竖屏仍是 2 列，折叠屏展开、平板与横屏会自动升到 4–5 列。
-            // Fixed(2) 在横屏会出现单张卡片宽达 400dp 的荒谬版式。
-            columns = StaggeredGridCells.Adaptive(minSize = 156.dp),
-            modifier = Modifier
-                // requiredSize 而不是 size：父约束只有视口那么大，必须让内层主动超出
-                .requiredSize(width = geometry.widthDp.dp, height = geometry.heightDp.dp)
-                .align(Alignment.Center)
-                .graphicsLayer { rotationZ = GridRotationDegrees },
+            // Fixed 而不是 Adaptive：每张卡的散落姿态依赖"列宽"这一已知量，
+            // Adaptive 的列数是运行期决定的，会让 inset 计算与实际列宽对不上
+            columns = StaggeredGridCells.Fixed(columnCount),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = geometry.horizontalInsetDp.dp + GridScreenPadding,
-                end = geometry.horizontalInsetDp.dp + GridScreenPadding,
-                // 顶部同理多吃一份 verticalInset：旋转后内容的上边界是斜的，
-                // 不留够会在左上角最早露出空白
-                top = geometry.verticalInsetDp.dp + 12.dp,
-                bottom = geometry.verticalInsetDp.dp + contentBottomPadding,
+                start = GridScreenPadding,
+                end = GridScreenPadding,
+                top = 8.dp,
+                bottom = contentBottomPadding,
             ),
             horizontalArrangement = Arrangement.spacedBy(CardSpacing),
             verticalItemSpacing = CardSpacing,
@@ -302,10 +293,33 @@ private fun PhotoGrid(
                 items = cards,
                 key = { _, card -> card.id },
             ) { _, card ->
-                PhotoCardItem(
-                    card = card,
-                    onClick = { onCardClick(card.id) },
-                )
+                // 高度按夹取后的宽高比算：卡片真实高度就是这个值，
+                // 用它去算旋转外扩，预留量才准
+                val cardHeightDp = columnWidthDp / card.aspectRatio
+                val scatter = remember(card.id, columnWidthDp, cardHeightDp) {
+                    computeCardScatter(
+                        photoId = card.id,
+                        columnWidthDp = columnWidthDp,
+                        cardHeightDp = cardHeightDp,
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        // inset 撑开布局盒，旋转后的角部落在这块空白里，不会压到邻卡
+                        .padding(
+                            horizontal = scatter.horizontalInsetDp.dp,
+                            vertical = scatter.verticalInsetDp.dp,
+                        )
+                        // 垂直错位：两列因此不在同一水平线上，形成错落节奏
+                        .padding(top = scatter.topJitterDp.dp)
+                        .graphicsLayer { rotationZ = scatter.tiltDegrees },
+                ) {
+                    PhotoCardItem(
+                        card = card,
+                        onClick = { onCardClick(card.id) },
+                    )
+                }
             }
         }
     }

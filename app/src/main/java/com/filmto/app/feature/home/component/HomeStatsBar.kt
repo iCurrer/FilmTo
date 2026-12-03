@@ -1,6 +1,6 @@
 package com.filmto.app.feature.home.component
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,29 +13,41 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
+import com.filmto.app.core.ui.theme.CardShadowAmbient
+import com.filmto.app.core.ui.theme.CardShadowSpot
 import com.filmto.app.domain.model.HomeSummary
 
-/** 统计条最小高度（§10 区块 3）。这是下限，字体放大时允许更高。 */
-private val StatBarMinHeight = 72.dp
+/**
+ * 统计条最小高度（DESIGN_BASELINE §10 区块 3）。
+ *
+ * 从 72dp 收到 68dp（D24）：卡片内的内容只有一行 22sp 数字 + 一行 11sp 标签，
+ * 72dp 的内高会留下 12dp 以上的上下死白，让卡片在首屏显得比标题区还重。
+ * 这仍然是**下限**——大字体（fontScale ≥ 1.5）时允许长高，不用固定 height。
+ */
+private val StatBarMinHeight = 68.dp
 
 /**
  * 首页统计条（DESIGN_BASELINE §10 区块 3）。
  *
  * 三个数字都取实时查询结果，**为 0 时显示 0 而不是隐藏该项**：
  * 隐藏会让空库用户的统计条塌缩成一个空壳，反而更像故障。
+ *
+ * 视觉重量（D24）：去掉 1dp 描边，改用"大而淡"的投影。
+ * 白卡在 `#FAFAFA` 上只有 1.04:1 的对比，描边确实能让边界成立，但描边 + 阴影同时上，
+ * 会让它看起来像"管理后台的表单卡片"。现在边界靠光影，不靠线。
  *
  * 右侧的 `chevron` 暂不绘制：目标页（档案概览）还没定义，
  * 画了就是一个点了没反应的假可点区域（DESIGN_BASELINE §11 R3）。
@@ -51,33 +63,37 @@ fun HomeStatsBar(
         summary.photoCount,
         summary.cameraCount,
     )
+    val shape = RoundedCornerShape(18.dp)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             // 合并为一个无障碍节点：读屏逐项念三个孤立数字没有意义
-            .semantics(mergeDescendants = true) { contentDescription = description },
-        shape = RoundedCornerShape(16.dp),
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            // 用自绘投影而不是 Surface 的 shadowElevation：后者只有一层黑色，
+            // 在白底上边界会发灰；分成 ambient + spot 两层才像纸片投下的影
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = CardShadowAmbient,
+                spotColor = CardShadowSpot,
+            ),
+        shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        // 白卡 (#FFFFFF) 与页面底 (#FAFAFA) 只差 2% 亮度，纯靠阴影分层在真机上常常看不见；
-        // 补一道 1dp Hairline 让边界成立，也与 Dock 用同一套「描边 + 阴影」语言
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 1.dp,
     ) {
         Row(
             modifier = Modifier
-                // 不用固定 height：大字体（fontScale ≥ 1.5）下数值 + 标签会超出 72dp 被裁掉。
-                // 72dp 是下限而不是上限，内容高就让它长高。
                 .heightIn(min = StatBarMinHeight)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_tab_film),
+            // 用 Image 而不是 Icon：Icon 会把整枚图形染成单色，多档灰的体积感会丢
+            Image(
+                painter = painterResource(id = R.drawable.ic_film_canister),
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(26.dp),
             )
             StatCell(
                 value = summary.shotRollCount,
@@ -112,14 +128,13 @@ private fun StatCell(
     ) {
         Text(
             text = value.toString(),
-            // 表格数字（tnum）：数值变化时宽度不变，三个数字不会左右跳动。
-            // 不用 Monospace——19sp 的等宽字体在中文界面里字距过松，像终端输出；
-            // tnum 只固定数字宽度，中文字形仍走 SansSerif。
-            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+            // 数字用 headlineSmall（22/30）而不是 titleLarge（19/26）：设计稿里这三个数字
+            // 是首屏的第二视觉层级，19sp 和正文拉不开。tnum 让数值变化时宽度不变
+            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 1.dp),
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -127,13 +142,13 @@ private fun StatCell(
     }
 }
 
-/** 1dp 竖分隔，高度只取单元格的一半，避免顶满显得局促。 */
+/** 1dp 竖分隔，高度 26dp：比单元格略矮，避免顶满显得局促。 */
 @Composable
 private fun StatDivider(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .width(1.dp)
-            .height(28.dp)
+            .height(26.dp)
             .background(MaterialTheme.colorScheme.outlineVariant),
     )
 }

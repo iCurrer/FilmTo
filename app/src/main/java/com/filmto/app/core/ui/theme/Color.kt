@@ -63,3 +63,23 @@ val MediaScrimBottom = Color(0xB8000000)
 
 /** 帧号角标底：35% 黑。深于这个值会盖住照片细节，浅于这个值白色数字会飘。 */
 val MediaBadgeScrim = Color(0x59000000)
+
+// ---- 实体照片的投影（D24）----
+// 卡片在浅色底上要有"浮起"的重量，但 Compose 默认的纯黑 spot 阴影会压出一圈脏灰边。
+// 拆成 ambient（大范围、极淡）+ spot（小范围、略深）两层参数，观感才接近纸片投影。
+
+/** 环境光分量：8% 黑。范围大、几乎看不出边界，负责"有东西在上面"。 */
+val CardShadowAmbient = Color(0x14000000)
+
+/** 直射光分量：12% 黑。负责卡片边缘那一道极窄的暗边。 */
+val CardShadowSpot = Color(0x1F000000)
+
+// ---- 玻璃胶囊的边缘（D24）----
+// 玻璃的"存在感"主要来自边缘，而不是填充色：一道顶亮底暗的 1dp 描边就够了。
+// 这两个不进入 ColorScheme——它们描述的是光学现象，不是主题色。
+
+/** 顶部高光：80% 白，模拟表面受光。 */
+val GlassEdgeHighlight = Color(0xCCFFFFFF)
+
+/** 底部收边：8% 白，弱到只剩一条轮廓，避免胶囊看起来"贴了一圈胶带"。 */
+val GlassEdgeFade = Color(0x14FFFFFF)

@@ -36,8 +36,9 @@ fun HomeHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            // 右侧少留 8dp：IconButton 自带 12dp 内间距，视觉上才能与 16dp 边距对齐
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp),
+            // 右侧少留 8dp：IconButton 自带 12dp 内间距，视觉上才能与 16dp 边距对齐。
+            // 顶部 4dp：状态栏下方不需要再垫一层空气，标题自己带着字体 ascend 的留白（D24）
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -46,10 +47,11 @@ fun HomeHeader(
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
+            // 副标题紧贴标题：0dp 间距 + 12sp，层级差靠字号与颜色拉开，
+            // 而不是靠空白——空白是这轮要省掉的东西
             Text(
-                modifier = Modifier.padding(top = 2.dp),
                 text = stringResource(R.string.home_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

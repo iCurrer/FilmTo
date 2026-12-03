@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.filmto.app.R
+import com.filmto.app.core.ui.theme.CardShadowAmbient
+import com.filmto.app.core.ui.theme.CardShadowSpot
 import com.filmto.app.core.ui.theme.MediaBadgeScrim
 import com.filmto.app.core.ui.theme.MediaInk
 import com.filmto.app.core.ui.theme.MediaInkDim
@@ -103,7 +105,15 @@ fun PhotoCardItem(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .shadow(elevation = 4.dp, shape = shape, clip = false)
+                // 阴影色比默认黑更淡：实体照片的投影是大而淡的，默认 0xFF000000 的
+                // spot 阴影在白色底上会压出一圈脏灰边（D24 视觉校准）
+                .shadow(
+                    elevation = 6.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = CardShadowAmbient,
+                    spotColor = CardShadowSpot,
+                )
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {

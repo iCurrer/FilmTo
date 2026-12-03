@@ -14,10 +14,9 @@
 
 - 阶段：**M1 进行中**。
 - **已实现**：`data/local`（13 表 + 5 DAO）· `data/media/PhotoImporter`（副本复制、SHA-256 摘要、EXIF 方向校正的缩略图）· `data/repository` 三个实现 · `domain`（模型/接口/三个 UseCase）· `feature/home` 首页六区块（标题区、统计条、**整体倾斜的斜向瀑布流**、FAB、三入口 Dock、空/错/载入三态）· `feature/detail` 照片详情（四态 + 拍摄/胶卷/文件分组 + 横竖屏两套版式）· Photo Picker 导入链路 · `FilmtoApp.kt` 单槽路由（D21）。
-- **首页倾斜是 D20：旋转整个滚动容器 `-8°`，不是旋转每张卡片。** 几何反算在 `core/ui/layout/RotatedGridGeometry.kt`，有单测守着「旋转后必须覆盖视口四角」与「可用内容宽度守恒」两条。改这个文件前先看 `DESIGN_BASELINE §5`，不要凭手感改放大量。
-- **旋转容器的边界是 D22：只有瀑布流在里面。** 顶栏、统计条、FAB、Dock、Snackbar 都是 `PhotoGrid` 的兄弟节点，保持水平。任何"把导航栏一起转一下"的改动都是回归，不是优化。
+- **照片墙是 D24：每张卡独立倾角 `±4.5°` + 垂直错位，由 `photoId` 确定性派生**（`core/ui/layout/CardScatter.kt`，6 条单测守着「稳定性 / 相邻不同档 / 预留覆盖外扩」）。**禁止给整个网格加统一 `rotationZ`**（D20 已作废）——统一角度看起来像"拍歪的网格截图"。改这个文件前先看 `DESIGN_BASELINE §5`。
 - **EXIF 不作为拍摄时间（D23）**：Filmto 处理扫描件，扫描仪 EXIF 时间是扫描日期，写进 `shotAt` 会把老照片排到最前面。拍摄时间只能来自胶卷+帧或用户手填。
-- **未实现**（不要假装存在）：胶卷页、更多页、导入进度与取消、详情页的编辑入口、删除、Dock 背景模糊的真机帧率验证。
+- **未实现**（不要假装存在）：胶卷页、更多页、导入进度与取消、详情页的编辑入口、删除、Dock 模糊的真机帧率验证。
 - 首页视觉以 `DESIGN_BASELINE §5 / §10` 为准；`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**（图上标题「胶片档案」已作废，卡片出界已作废）。
 - 新增页面的接入方式：feature 四件套 → 用例进 `AppContainer` → 在 `FilmtoApp.kt` 挂载。禁止在页面内部自行导航。
 

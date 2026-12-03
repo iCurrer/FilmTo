@@ -29,8 +29,16 @@ import dev.chrisbanes.haze.blur.HazeColorEffect
  * 未选中入口的文字是 12sp（`bodySmall`），按 WCAG AA 小字标准必须 ≥ 4.5:1。
  * 想让 Dock 更透，必须同时把未选中文字换成 `Ink`，改为「只靠图标实心/线性区分选中态」，
  * 否则就是拿可读性换通透度。
+ *
+ * ### 为什么"更透"只能靠模糊半径，不能靠降白霜（D24）
+ *
+ * 设计稿里的 Dock 能隐约看到照片轮廓，直觉反应是把 0.86 往下调。但上表说明：
+ * 降到 0.80 时未选中文字只有 4.16:1，已经低于 AA。所以这轮的处理是
+ * **保持 0.86，把模糊半径从 24dp 提到 30dp**——照片色块被摊得更开、边缘更散，
+ * 玻璃感来自"后面的东西被打散了"，而不是"白得少一点"。
+ * 这是可读性约束下的上限，不是没调到位。
  */
-private val DockBlurRadius = 24.dp
+private val DockBlurRadius = 30.dp
 
 /** 白霜不透明度，取值依据见类注释的对比度表。 */
 private const val FrostAlpha = 0.86f

@@ -23,12 +23,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
 import com.filmto.app.core.ui.glass.rememberDockGlassStyle
+import com.filmto.app.core.ui.theme.CardShadowAmbient
+import com.filmto.app.core.ui.theme.CardShadowSpot
+import com.filmto.app.core.ui.theme.GlassEdgeFade
+import com.filmto.app.core.ui.theme.GlassEdgeHighlight
 import com.filmto.app.feature.home.HomeTab
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -57,7 +62,7 @@ private val dockEntries = listOf(
  * 悬浮 Dock（DESIGN_BASELINE §6）。
  *
  * 材质由 [glassBackdrop] 决定：
- * - 传入 `HazeState`：真毛玻璃（Haze 2.2.0，模糊 24dp + 白霜 86%）。调用方必须同时把
+ * - 传入 `HazeState`：真毛玻璃（Haze 2.2.0，模糊 30dp + 白霜 86%）。调用方必须同时把
  *   滚动内容标记为 `hazeSource`，否则采样源为空，Dock 会变成一块纯白板。
  * - 传 `null`：实心 `surface`。用于 @Preview 和后续没有滚动内容的页面。
  *
@@ -91,12 +96,28 @@ fun FilmtoDock(
         modifier = modifier
             .fillMaxWidth()
             .height(DockHeight)
-            .shadow(elevation = 8.dp, shape = shape, clip = false)
+            // 投影用 ambient + spot 两层淡色：默认纯黑的 8dp 阴影会在白地板上压出一圈灰，
+            // 看起来像"贴了一张白卡"，而不是"浮在最上面的一层玻璃"（D24）
+            .shadow(
+                elevation = 12.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = CardShadowAmbient,
+                spotColor = CardShadowSpot,
+            )
             // clip 必须在 hazeBlur 之前：模糊只在胶囊形状内可见，否则会画成矩形
             .clip(shape)
             .then(surfaceModifier)
-            .border(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant, shape = shape)
-            .padding(horizontal = 4.dp)
+            // 边缘高光：一道顶白底透的 1dp 描边。玻璃的存在感主要来自边缘而不是填充色，
+            // 用统一的 outlineVariant 会把玻璃画成"白色圆角卡片"
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(GlassEdgeHighlight, GlassEdgeFade),
+                ),
+                shape = shape,
+            )
+            .padding(horizontal = 6.dp)
             .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -144,11 +165,11 @@ private fun DockTab(
         Icon(
             painter = painterResource(id = entry.iconRes),
             contentDescription = null,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(24.dp),
             tint = contentColor,
         )
         Text(
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 3.dp),
             text = stringResource(entry.labelRes),
             style = MaterialTheme.typography.bodySmall,
             color = contentColor,
