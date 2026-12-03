@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-        启动主题：只负责窗口背景与状态栏，界面本体完全由 Compose 的 FilmtoTheme 绘制。
-        背景色与 Compose 深色底一致，避免冷启动时出现白闪。
+        启动主题：只负责窗口背景与系统栏，界面本体完全由 Compose 的 FilmtoTheme 绘制。
+        背景色与 Compose 的 CanvasWhite 一致，冷启动不出现色差闪动；
+        浅色底要求深色状态栏图标，故 windowLightStatusBar = true。
     -->
-    <style name="Theme.Filmto" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Filmto" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

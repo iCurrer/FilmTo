@@ -89,7 +89,7 @@ private fun EmptyContent(
     }
 }
 
-@Preview(name = "图库 · 空态", backgroundColor = 0xFF0E0E0E, showBackground = true)
+@Preview(name = "图库 · 空态", backgroundColor = 0xFFFAFAFA, showBackground = true)
 @Composable
 private fun GalleryScreenEmptyPreview() {
     FilmtoTheme {

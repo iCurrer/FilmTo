@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0E0E0E</color>
-    <!-- 与 Compose 主题 surface 保持一致，冷启动无白闪 -->
-    <color name="window_background">#0E0E0E</color>
+    <color name="ic_launcher_background">#FAFAFA</color>
+    <!-- 与 Compose 的 CanvasWhite 一致，冷启动不出现色差闪动 -->
+    <color name="window_background">#FAFAFA</color>
 </resources>

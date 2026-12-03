@@ -9,15 +9,16 @@ import androidx.compose.ui.unit.sp
 /**
  * 排版基线：使用系统无衬线字体，不引入字体文件（控制包体，且中文字形覆盖不受影响）。
  *
+ * 浅色底约束：字重不得低于 Normal——Light 在 #FAFAFA 上会发虚（docs/DESIGN_BASELINE.md §3）。
+ *
  * 约定：
  * 1. 界面代码只使用 `MaterialTheme.typography.*`，禁止内联 `fontSize = 13.sp` 硬编码；
- * 2. 数字化的参数（光圈、快门、ISO）统一使用 [FilmtoTypography.labelSmall] + 等宽字体，
- *    由各 feature 通过 FontFamily.Monospace 覆盖，保证列对齐。
+ * 2. 曝光参数（光圈、快门、ISO）统一使用 [FilmtoTypography.labelSmall] 的等宽字体，保证列对齐。
  */
 val FilmtoTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Light,
+        fontWeight = FontWeight.Medium,
         fontSize = 34.sp,
         lineHeight = 42.sp,
         letterSpacing = 0.sp,

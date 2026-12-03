@@ -1,7 +1,9 @@
 package com.filmto.app
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.filmto.app.core.ui.theme.FilmtoTheme
@@ -15,7 +17,12 @@ import com.filmto.app.core.ui.theme.FilmtoTheme
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // 界面固定浅色（D01），系统栏图标必须固定为深色。
+        // 若沿用默认的 auto 策略，系统处于深色模式时会给出浅色图标，在 #FAFAFA 上不可见。
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
 
         setContent {

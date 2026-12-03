@@ -45,7 +45,7 @@ CameraDevice ◄──n:1──────────────────�
 
 | 实体 | 字段 | 说明 |
 | --- | --- | --- |
-| **PhotoAsset** | id, originalUri, localPath?, thumbnailPath, mimeType, width, height, fileSize, checksum, importedAt | 原始文件引用。`localPath` 是否为空取决于 §6 存储策略 |
+| **PhotoAsset** | id, originalUri, localPath, thumbnailPath, mimeType, width, height, fileSize, checksum, importedAt | 原始文件引用。`localPath` 必填（D12 私有目录副本），`originalUri` 仅作溯源，UI 不依赖它加载 |
 | **PhotoRecord** | id, assetId, title?, note?, shotAt?, developedAt?, locationText?, filmRollId?, frameId?, frameNo?, cameraId?, isPrimaryForFrame | 用户可见档案。除 `id`/`assetId` 外全部可空 |
 | **Album** | id, title, description?, coverPhotoRecordId?, createdAt, updatedAt | `coverPhotoRecordId` 必须属于本影集，移出时置空 |
 | **AlbumPhoto** | albumId, photoRecordId, sortOrder | 联合主键 `(albumId, photoRecordId)`；同一照片可入多个影集 |
@@ -81,16 +81,22 @@ CameraDevice ◄──n:1──────────────────�
 | 时间字段联动 | 进入 `DEVELOPING` 要求 `sentAt` 非空；进入 `RETURNED` 要求 `returnedAt` 与 `completedAt` 非空 |
 | 与库存联动 | 创建 FilmRoll 时若选择了 InventoryBatch，扣减与建卷在**同一事务**内，任一失败全部回滚 |
 
-## 6. 图片存储策略（待决策 D03）
+## 6. 图片存储策略（已定 D12：复制到私有目录）
 
-Photo Picker 返回的是临时/持久化 URI，指向系统相册里的原文件。两种策略：
+Photo Picker 返回的是指向系统相册原文件的 URI。两种策略的取舍：
 
 | 方案 | 优点 | 缺点 |
 | --- | --- | --- |
-| **A. 只存 URI** | 零额外空间；照片与相册天然一致 | 用户清理相册/换机/清除媒体库后档案全部失效；需 `takePersistableUriPermission`，但仍有失效风险 |
-| **B. 复制到私有目录** | 档案自洽，相册变动不影响；备份边界清晰 | 占用约 2 倍空间；导入耗时增加；卸载应用即丢失（除非另做导出） |
+| A. 只存 URI | 零额外空间；照片与相册天然一致 | 用户清理相册/换机/清除媒体库后档案全部失效；`takePersistableUriPermission` 仍有失效风险 |
+| B. 复制到私有目录 | 档案自洽，相册变动不影响；备份边界清晰 | 占用约 2 倍空间；导入耗时增加；卸载即丢失（需 D15 导出档案包补足） |
 
-**当前倾向 B**，理由是"档案"类产品的核心承诺是记录不丢，方案 A 与这一承诺冲突。最终决定见 `DECISIONS.md D03`，决定前 `data` 层按 `localPath?` 可空实现，两种都能接。
+**结论：采用 B。** 档案类产品的核心承诺是"记录不丢"，A 与这一承诺根本冲突。
+
+落地约定：
+- 副本落在 `filesDir/media/`，按 `yyyy/MM/` 分目录，文件名用 `checksum` 前缀避免重名。
+- `PhotoAsset.localPath` 必填且唯一；`originalUri` 仅作溯源，UI 不依赖它加载图片。
+- 导入在 IO 线程复制，完成后才写入数据库记录（先文件后记录，失败不留孤儿记录）。
+- 定期清理无记录引用的孤儿文件（设置页或应用启动时的后台任务）。
 
 ## 7. 迁移与版本
 
