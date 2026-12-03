@@ -2,7 +2,7 @@
 
 面向胶卷摄影爱好者的素材图库管理应用（Android）。
 
-当前阶段：**M1 进行中**。首页六区块、13 张表的 Room 数据层、Photo Picker 导入链路（复制副本 + 缩略图 + SHA-256 去重）已跑通并通过构建验证。尚未实现：照片详情页、胶卷页、EXIF 拍摄时间解析、导入进度、Dock 背景模糊。
+当前阶段：**M1 进行中**。首页六区块（整体倾斜瀑布流）、13 张表的 Room 数据层、Photo Picker 导入链路（复制副本 + 缩略图 + SHA-256 去重）、**照片详情页（F1.1 点击进详情）** 已跑通并通过构建与 Lint 验证。尚未实现：胶卷页、导入进度、详情页编辑入口、Dock 背景模糊的真机帧率验证。
 
 ---
 
@@ -63,8 +63,9 @@ Filmto/
 │       ├── domain/
 │       │   ├── model/                # 不可变领域模型与枚举（无 Android 依赖）
 │       │   ├── repository/           # 只有接口
-│       │   └── usecase/              # ObserveHomeFeed / ImportPhotos
-│       └── feature/home/             # 首页四件套 + component/（卡片、统计条、Dock）
+│       │   └── usecase/              # ObserveHomeFeed / ImportPhotos / ObservePhotoDetail
+│       ├── feature/home/             # 首页四件套 + component/（卡片、统计条、Dock）
+│       └── feature/detail/           # 照片详情：四态 + 拍摄/胶卷/文件分组
 ├── docs/                             # 架构、代码规范、Git 流程、视觉基线
 │   └── reference/                    # 原始策划书与设计稿原件（不是规格）
 ├── gradle/libs.versions.toml          # 唯一的依赖版本来源

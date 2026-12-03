@@ -11,6 +11,7 @@ import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.repository.PhotoRepository
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
 import com.filmto.app.domain.usecase.ObserveHomeFeedUseCase
+import com.filmto.app.domain.usecase.ObservePhotoDetailUseCase
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,10 @@ class AppContainer(context: Context) {
 
     val importPhotosUseCase: ImportPhotosUseCase by lazy {
         ImportPhotosUseCase(photoRepository = photoRepository)
+    }
+
+    val observePhotoDetailUseCase: ObservePhotoDetailUseCase by lazy {
+        ObservePhotoDetailUseCase(photos = photoRepository)
     }
 
     /** 进程终止时释放长生命周期资源，避免协程泄漏。 */

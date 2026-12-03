@@ -61,9 +61,9 @@ class HomeViewModel(
 
             is HomeEvent.ImportUris -> handleImport(event.uris)
 
-            // 详情页、胶卷页、更多页尚未接入。这里明确提示而不是静默无响应：
+            // 卡片点击不经过 ViewModel：导航是宿主（FilmtoApp）的职责，ViewModel 不持有路由知识。
+            // 胶卷页、更多页尚未接入，这里明确提示而不是静默无响应：
             // 点了没反应会被当成 bug，说清楚"还没做"才是诚实的状态。
-            is HomeEvent.CardClick -> notifyPending()
             is HomeEvent.TabSelect -> if (event.tab != HomeTab.HOME) notifyPending()
         }
     }

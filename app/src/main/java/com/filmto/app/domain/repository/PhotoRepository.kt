@@ -2,6 +2,7 @@ package com.filmto.app.domain.repository
 
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
+import com.filmto.app.domain.model.PhotoDetail
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -23,6 +24,15 @@ interface PhotoRepository {
 
     /** 照片总数，与 [observeCards] 的口径一致（只计主版本）。 */
     fun observeVisibleCount(): Flow<Int>
+
+    /**
+     * 单张照片的完整详情。
+     *
+     * 返回 `Flow<PhotoDetail?>`：null 表示这条档案已经不存在（被删除）。
+     * 用可空流而不是抛异常——"照片被删了"是正常状态，不是错误，
+     * 页面要能安静地切到「已不存在」，而不是弹一个错误页让人重试。
+     */
+    fun observeDetail(photoId: Long): Flow<PhotoDetail?>
 
     /**
      * 批量导入照片。

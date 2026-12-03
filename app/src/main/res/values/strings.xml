@@ -37,6 +37,43 @@
     <string name="home_tab_film">胶卷</string>
     <string name="home_tab_more">更多</string>
 
+    <!-- 照片详情 -->
+    <string name="detail_back">返回</string>
+    <string name="detail_image_a11y">照片</string>
+    <!-- 文件缺失的降级说明：必须说清"是什么没了"，而不是只留一块灰底 -->
+    <string name="detail_image_missing">照片文件不在应用目录中，可能被系统清理，或备份还原时没有包含媒体文件</string>
+    <string name="detail_loading_a11y">正在读取照片</string>
+    <string name="detail_error_title">照片读取失败</string>
+    <string name="detail_error_description">数据可能正在迁移，或设备存储空间不足</string>
+    <string name="detail_error_action">重试</string>
+    <string name="detail_missing_title">照片已不存在</string>
+    <string name="detail_missing_description">这条档案可能已被删除，返回首页继续浏览</string>
+    <string name="detail_missing_action">返回首页</string>
+    <string name="detail_section_shoot">拍摄</string>
+    <string name="detail_section_film">胶卷</string>
+    <string name="detail_section_file">文件</string>
+    <string name="detail_label_date">日期</string>
+    <string name="detail_label_developed">冲洗</string>
+    <string name="detail_label_location">地点</string>
+    <string name="detail_label_camera">设备</string>
+    <string name="detail_label_exposure">曝光</string>
+    <string name="detail_label_stock">型号</string>
+    <string name="detail_label_format">画幅</string>
+    <string name="detail_label_iso">ISO</string>
+    <string name="detail_label_frame">帧号</string>
+    <string name="detail_label_roll_status">胶卷状态</string>
+    <string name="detail_label_note">备注</string>
+    <string name="detail_label_size">尺寸</string>
+    <string name="detail_label_file_size">大小</string>
+    <string name="detail_label_format_file">格式</string>
+    <string name="detail_frame_value">第 %1$d 帧</string>
+    <string name="detail_size_value">%1$d × %2$d</string>
+    <string name="detail_roll_status_not_started">未开始</string>
+    <string name="detail_roll_status_shooting">拍摄中</string>
+    <string name="detail_roll_status_shot">已拍完</string>
+    <string name="detail_roll_status_developing">冲洗中</string>
+    <string name="detail_roll_status_returned">已归档</string>
+
     <!-- 通用 -->
     <string name="common_feature_pending">该功能将在后续版本接入</string>
 </resources>

@@ -10,9 +10,11 @@ import com.filmto.app.data.local.dao.PhotoRecordDao
 import com.filmto.app.data.local.entity.PhotoAssetEntity
 import com.filmto.app.data.local.entity.PhotoRecordEntity
 import com.filmto.app.data.local.model.PhotoCardRow
+import com.filmto.app.data.local.model.PhotoDetailRow
 import com.filmto.app.data.media.PhotoImporter
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
+import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.repository.CameraRepository
 import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.repository.PhotoRepository
@@ -49,6 +51,13 @@ class OfflinePhotoRepository(
         photoRecordDao.observeCards(limit).map { rows -> rows.map { it.toDomain() } }
 
     override fun observeVisibleCount(): Flow<Int> = photoRecordDao.observeVisibleCount()
+
+    /**
+     * 详情读取。注意 `map` 的返回值是可空的：空行要保留成 null 传上去，
+     * 不能在这里 `?: return@map 占位对象`——那会让「照片已删除」看起来像正常照片。
+     */
+    override fun observeDetail(photoId: Long): Flow<PhotoDetail?> =
+        photoRecordDao.observeDetail(photoId).map { row -> row?.toDomain() }
 
     /**
      * 逐张导入，单张失败不影响其余。
@@ -140,6 +149,40 @@ class OfflinePhotoRepository(
     /** 空路径原样返回，避免 `File(root, "")` 拼出目录本身导致加载器去读一个目录。 */
     private fun resolve(relativePath: String): String =
         if (relativePath.isBlank()) "" else File(mediaRoot, relativePath).absolutePath
+
+    /**
+     * 详情投影映射。
+     *
+     * 型号用「品牌 + 型号」拼接后去空白：用户可能只填品牌或只填型号，
+     * 两者都空时给 null，让界面整行不渲染。`iso` 同理——`0` 或负数不是合法感光度，
+     * 视为未填。
+     */
+    private fun PhotoDetailRow.toDomain(): PhotoDetail = PhotoDetail(
+        id = id,
+        imagePath = resolve(localPath),
+        width = width,
+        height = height,
+        fileSizeBytes = fileSize,
+        mimeType = mimeType,
+        title = title?.takeIf { it.isNotBlank() },
+        note = note?.takeIf { it.isNotBlank() },
+        shotAt = shotAt,
+        developedAt = developedAt,
+        locationText = locationText?.takeIf { it.isNotBlank() },
+        frameNo = frameNo,
+        filmStockLabel = listOfNotNull(filmBrand, filmModel)
+            .filter { it.isNotBlank() }
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(separator = " "),
+        filmFormat = filmFormat?.takeIf { it.isNotBlank() },
+        filmIso = filmIso?.takeIf { it > 0 },
+        rollId = rollId,
+        rollStatus = rollStatus,
+        cameraName = cameraName?.takeIf { it.isNotBlank() },
+        aperture = aperture?.takeIf { it.isNotBlank() },
+        shutter = shutter?.takeIf { it.isNotBlank() },
+        exposureComp = exposureComp?.takeIf { it.isNotBlank() },
+    )
 
     private companion object {
         const val TAG = "OfflinePhotoRepository"

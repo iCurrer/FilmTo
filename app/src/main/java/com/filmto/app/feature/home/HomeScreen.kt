@@ -102,11 +102,20 @@ private const val MAX_IMPORT_ITEMS = 30
  *
  * 结构对应 DESIGN_BASELINE §10 的六个区块。Screen 只接收 UiState 与事件回调，
  * 不发请求、不做业务判断，因此任意状态都能被 @Preview 直接渲染。
+ *
+ * **容器边界（重要）**：`PhotoGrid` 是全页唯一被旋转的容器。顶栏、统计条、FAB、
+ * Dock、Snackbar 全是它的兄弟节点，一律水平摆放。禁止把 `HomeHeader` 或 `FilmtoDock`
+ * 挪进 `PhotoGrid` 里——那会把导航栏一起转 8°，读不了也点不准（D22）。
+ *
+ * @param onPhotoClick 点击卡片后的导航动作。**导航属于宿主职责**，所以走参数而不走
+ *   [HomeEvent]：ViewModel 不该知道路由，否则它就得持有一个"页面去哪"的知识，
+ *   而这个知识只有 `FilmtoApp` 才知道。
  */
 @Composable
 fun HomeScreen(
     state: HomeUiState,
     onEvent: (HomeEvent) -> Unit,
+    onPhotoClick: (Long) -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
@@ -187,7 +196,7 @@ fun HomeScreen(
                         PhotoGrid(
                             cards = state.cards,
                             contentBottomPadding = dockOccupiedHeight + 16.dp,
-                            onCardClick = { photoId -> onEvent(HomeEvent.CardClick(photoId)) },
+                            onCardClick = onPhotoClick,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
@@ -249,6 +258,11 @@ fun HomeScreen(
  *
  * 视觉代价照实说：卡片内的文字会跟着倾斜 θ。这是「整体斜」的必然结果，
  * 不倾斜文字就只能倾斜排布（自绘布局），那是另一套成本。
+ *
+ * **边界**：`graphicsLayer` 只挂在 `LazyVerticalStaggeredGrid` 上，`BoxWithConstraints`
+ * 之外的一切（顶栏、统计条、FAB、Dock、Snackbar）都不在旋转层里。所谓「整个斜着」
+ * 指的是**整块瀑布流**作为一个刚体旋转，不是整个屏幕旋转——导航栏跟着转就不是设计，
+ * 是故障。
  */
 @Composable
 private fun PhotoGrid(
@@ -413,6 +427,7 @@ private fun HomeScreenEmptyPreview() {
         HomeScreen(
             state = HomeUiState.Content(summary = HomeSummary.Zero, cards = emptyList()),
             onEvent = {},
+            onPhotoClick = {},
             snackbarHostState = remember { SnackbarHostState() },
         )
     }
@@ -474,6 +489,7 @@ private fun HomeScreenContentPreview() {
                 cards = cards,
             ),
             onEvent = {},
+            onPhotoClick = {},
             snackbarHostState = remember { SnackbarHostState() },
         )
     }

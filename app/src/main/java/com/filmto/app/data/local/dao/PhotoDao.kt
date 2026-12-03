@@ -7,6 +7,7 @@ import androidx.room.Query
 import com.filmto.app.data.local.entity.PhotoAssetEntity
 import com.filmto.app.data.local.entity.PhotoRecordEntity
 import com.filmto.app.data.local.model.PhotoCardRow
+import com.filmto.app.data.local.model.PhotoDetailRow
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -78,4 +79,49 @@ interface PhotoRecordDao {
         """,
     )
     fun observeCards(limit: Int): Flow<List<PhotoCardRow>>
+
+    /**
+     * 单张照片的完整详情（PRD F1.1「点击进照片详情」）。
+     *
+     * 6 张表全部用 `LEFT JOIN`：详情页必须能打开「只有照片、没有任何关联」的历史补档，
+     * 用 INNER JOIN 会让这类照片点了没反应。`assetId` 是唯一例外——它由 Repository
+     * 在事务里保证存在，缺了资产记录的照片本来就没有图可看。
+     *
+     * 返回可空：记录被删除后流会发射 null，页面据此切到「照片已不存在」，
+     * 而不是停在一个永远不更新的 Content 状态上。
+     */
+    @Query(
+        """
+        SELECT p.id AS id,
+               a.localPath AS localPath,
+               a.width AS width,
+               a.height AS height,
+               a.fileSize AS fileSize,
+               a.mimeType AS mimeType,
+               p.title AS title,
+               p.note AS note,
+               p.shotAt AS shotAt,
+               p.developedAt AS developedAt,
+               p.locationText AS locationText,
+               p.frameNo AS frameNo,
+               s.brand AS filmBrand,
+               s.model AS filmModel,
+               s.format AS filmFormat,
+               s.iso AS filmIso,
+               p.filmRollId AS rollId,
+               r.status AS rollStatus,
+               c.displayName AS cameraName,
+               f.aperture AS aperture,
+               f.shutter AS shutter,
+               f.exposureComp AS exposureComp
+        FROM photo_records p
+        INNER JOIN photo_assets a ON a.id = p.assetId
+        LEFT JOIN film_rolls r ON r.id = p.filmRollId
+        LEFT JOIN film_stocks s ON s.id = r.filmStockId
+        LEFT JOIN camera_devices c ON c.id = p.cameraId
+        LEFT JOIN frame_records f ON f.id = p.frameId
+        WHERE p.id = :photoId
+        """,
+    )
+    fun observeDetail(photoId: Long): Flow<PhotoDetailRow?>
 }
