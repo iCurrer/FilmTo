@@ -89,6 +89,7 @@ class AppContainer(context: Context) {
 
     val observeHomeFeedUseCase: ObserveHomeFeedUseCase by lazy { ... }
     val importPhotosUseCase: ImportPhotosUseCase by lazy { ... }
+    val observePhotoDetailUseCase: ObservePhotoDetailUseCase by lazy { ... }
 }
 ```
 
