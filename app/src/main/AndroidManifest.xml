@@ -2,15 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        权限基线：只申请「读取图片」相关权限。
-        胶卷素材本体保存在系统 MediaStore，本应用不复制、不改写用户原始文件，
-        因此不需要任何写入型存储权限。
+        权限基线：**不声明任何存储 / 媒体读取权限**。
+        - 选图走 Android Photo Picker（D05），由系统进程代理选择，应用只拿到用户点选的那几张 URI；
+        - 相册原图只读、不移动、不覆盖，副本写入应用私有目录（D12），属于非共享存储，无需权限。
+
+        因此既不需要 READ_MEDIA_IMAGES，也不需要 READ_EXTERNAL_STORAGE。
+        若后续有人要加回这些权限，必须先改 PRD §2 的隐私红线并重新评估上架风险。
     -->
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
 
     <application
         android:name=".FilmtoApplication"
