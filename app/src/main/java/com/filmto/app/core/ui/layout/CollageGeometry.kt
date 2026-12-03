@@ -72,8 +72,14 @@ data class CollageGroup(
     val heightDp: Float,
 )
 
-/** 整组左右漂移的幅度。它同时决定了照片能靠屏幕边缘多近。 */
-private const val EDGE_DRIFT_DP = 12f
+/**
+ * 整组左右漂移的幅度。
+ *
+ * 它有两面：既决定照片能靠屏幕边缘多近，也**直接从内容宽度里扣掉两倍**。
+ * 12dp 时白扣了 24dp（约两张卡宽度之和的 8%），照片因此偏小；
+ * 6dp 让照片贴边时距屏幕边 10dp（页边距），仍算贴边，但把宽度还给了照片。
+ */
+private const val EDGE_DRIFT_DP = 6f
 
 /**
  * 接缝摆幅，单位是「可用宽度的比例」。
@@ -83,8 +89,13 @@ private const val EDGE_DRIFT_DP = 12f
  */
 private const val SEAM_SWING = 0.055f
 
-/** 组内两张之间**包围盒之间**的间隙。视觉间隙 = 本值 + 两侧旋转外扩。 */
-private const val PAIR_GAP_DP = 4f
+/**
+ * 组内两张之间**包围盒之间**的间隙。视觉间隙 = 本值 + 两侧旋转外扩。
+ *
+ * 3dp 而不是更大的值：这里每加 1dp，两张照片就各少 0.5dp 宽。
+ * 旋转外扩本身已经贡献了 6–8dp 的可见空隙，再叠大间隙只会让照片变小。
+ */
+private const val PAIR_GAP_DP = 3f
 
 /** 组内纵向错位幅度。与漂移同向相关，是斜向构图的主要来源之一。 */
 private const val STAGGER_DP = 20f

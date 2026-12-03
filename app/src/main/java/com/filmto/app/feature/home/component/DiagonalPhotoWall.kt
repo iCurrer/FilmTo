@@ -22,11 +22,14 @@ import com.filmto.app.core.ui.layout.CollagePhoto
 import com.filmto.app.core.ui.layout.computeCollageGroup
 import com.filmto.app.domain.model.PhotoCard
 
-/** 照片墙左右页边距。12dp：照片在漂移极限时能贴到距屏幕边 12dp，仍有呼吸感。 */
-private val WallPagePadding = 12.dp
+/**
+ * 照片墙左右页边距。10dp：拼贴是靠"照片几乎贴到屏幕边"才读得出实体感的，
+ * 12dp 的呼吸感在这里反而变成"照片被框住了"，而且这 4dp 是从照片宽度里扣的。
+ */
+private val WallPagePadding = 10.dp
 
 /** 组间距。组内照片的旋转外扩已经含在组高里，这里是纯粹的视觉留白。 */
-private val GroupGap = 12.dp
+private val GroupGap = 10.dp
 
 /**
  * 平板 / 折叠屏展开时的宽度上限。
