@@ -12,11 +12,11 @@
 
 ## 当前项目状态
 
-- 阶段：**V0.1.0 开发基线**，工程骨架可用，业务功能未接入。
-- **需求已定稿**：`docs/PRD.md`（需求基线）+ `docs/DATA_MODEL.md`（实体与字段）+ `docs/DECISIONS.md`（决策登记）。
+- 阶段：**M1 开工前**。工程骨架可用，业务功能未接入；主题已按 D10 重写为浅色极简。
+- **需求已定稿**：`docs/PRD.md`（需求基线）+ `docs/DATA_MODEL.md`（实体与字段）+ `docs/DECISIONS.md`（决策登记）+ `docs/DESIGN_BASELINE.md`（视觉与首页规格）。
 - `domain/`、`data/` 目录仍为空，等待 M1 开工。
-- 阻塞决策 D09–D12 **已全部确认**（产品名 Filmto、视觉浅色极简、首页正交双列、图片复制私有目录），可以开始按 `PRD.md §4 F1` 建模。
-- 视觉方向（D01 / D10）：**管理页浅色极简 + 编辑器深色**。主题已按此重写，不要再改回深色或引入彩色强调。
+- **M1 无阻塞决策**。D09–D12、D17、D18 均已确认，可按 `PRD.md §4 F1` 与 `DATA_MODEL.md` 建模。
+- 首页视觉以 `docs/DESIGN_BASELINE.md §5 / §10` 为准。`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**——图上标题「胶片档案」已作废（D09 为 Filmto），图上卡片出界也已作废。
 
 ## 硬性约束
 
