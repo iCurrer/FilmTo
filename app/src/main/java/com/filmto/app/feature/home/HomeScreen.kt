@@ -6,9 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,9 +16,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -38,53 +33,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
-import com.filmto.app.core.ui.layout.computeCardScatter
 import com.filmto.app.core.ui.theme.FilmtoTheme
 import com.filmto.app.domain.model.HomeSummary
 import com.filmto.app.domain.model.PhotoCard
+import com.filmto.app.feature.home.component.DiagonalPhotoWall
 import com.filmto.app.feature.home.component.DockHeight
 import com.filmto.app.feature.home.component.DockMargin
 import com.filmto.app.feature.home.component.FilmtoDock
 import com.filmto.app.feature.home.component.HomeHeader
 import com.filmto.app.feature.home.component.HomeStatsBar
-import com.filmto.app.feature.home.component.PhotoCardItem
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/**
- * 瀑布流左右外边距。
- *
- * 14dp 而不是 16dp：留出的空间用来让最外侧卡片的旋转角部**稍微**探出到边距里，
- * 得到「照片贴着屏幕边缘」的实体感，又不至于把画面主体切掉。
- */
-private val GridScreenPadding = 14.dp
-
-/**
- * 列间距 / 行间距。
- *
- * 注意这是**布局盒**之间的间距，不是照片之间的视觉间隙：每张卡片的旋转外扩量
- * 会从两侧吃掉一部分（见 [computeCardScatter] 的 inset 计算），实际视觉间隙 ≈ 本值 + 2dp 余量。
- */
-private val CardSpacing = 12.dp
-
-/** 平板/折叠屏展开时的列数上限。手机恒为 2 列——照片墙的节奏依赖"两列"，不是"更多列"。 */
-private const val WIDE_SCREEN_MIN_WIDTH_DP = 600f
-private const val PHONE_COLUMN_COUNT = 2
-private const val WIDE_COLUMN_COUNT = 3
-
-/** FAB 尺寸：48dp。Snackbar 要让出它的高度，避免提示条压住 FAB。 */
 private val FabSize = 48.dp
 
 /**
@@ -101,10 +70,13 @@ private const val MAX_IMPORT_ITEMS = 30
  * 结构对应 DESIGN_BASELINE §10 的六个区块。Screen 只接收 UiState 与事件回调，
  * 不发请求、不做业务判断，因此任意状态都能被 @Preview 直接渲染。
  *
- * **容器边界（D22 / D24）**：全页没有任何"旋转容器"。倾斜是**每张卡片自己的姿态**，
- * 顶栏、统计条、FAB、Dock、Snackbar 都是普通兄弟节点、一律水平。
- * 不要再给整个网格加统一 `rotationZ`：那会让所有卡片倾角一致，读起来像"拍歪的网格截图"，
- * 而不是"散在桌上的照片"。
+ * **容器边界（D22 / D25）**：倾斜是**每张照片自己的姿态**，挂在卡片自身的
+ * `graphicsLayer` 上，由 [DiagonalPhotoWall] 内部施加。顶栏、统计条、FAB、Dock、Snackbar
+ * 都是普通兄弟节点、一律水平。
+ *
+ * 不要再给整个网格加统一 `rotationZ`（旧 D20，已作废）：那会让所有卡片倾角一致，
+ * 读起来像"拍歪的网格截图"。也不要把照片墙换回 `LazyVerticalStaggeredGrid`：
+ * 网格的 x 由列号决定、接缝固定垂直，斜向构图在那里做不出来（D25）。
  *
  * @param onPhotoClick 点击卡片后的导航动作。**导航属于宿主职责**，所以走参数而不走
  *   [HomeEvent]：ViewModel 不该知道路由，否则它就得持有一个"页面去哪"的知识，
@@ -192,10 +164,10 @@ fun HomeScreen(
                                 .padding(bottom = dockOccupiedHeight),
                         )
                     } else {
-                        PhotoGrid(
+                        DiagonalPhotoWall(
                             cards = state.cards,
                             contentBottomPadding = dockOccupiedHeight + 16.dp,
-                            onCardClick = onPhotoClick,
+                            onPhotoClick = onPhotoClick,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
@@ -236,92 +208,6 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = dockOccupiedHeight + FabSize + 12.dp),
         )
-    }
-}
-
-/**
- * 双列错位照片墙（D24）。
- *
- * **做法：每张卡各自一个确定性倾角 + 垂直错位；不再旋转整个网格。**
- * 旋转整个网格（旧 D20）会让所有卡片倾角一致，视觉上像"一张拍歪的网格"；
- * 而实体照片墙的关键恰恰是"每张角度都不一样、又不是随机的"。
- *
- * 三条必须成立的约束：
- * 1. **倾角只由 photoId 决定**（见 [computeCardScatter]）。用下标会随数据增删整体错位，
- *    用随机数会在重组时抖动——两者都会让滚动中的照片"自己动"。
- * 2. **旋转外扩必须预留**。旋转后包围盒变大，若不把外扩量补进 `padding`，
- *    相邻卡片的角部会相撞。每张卡按自己的角度与宽高比算出 inset，预留量刚好。
- * 3. **命中区由 Compose 自动反变换**：单卡上的 `graphicsLayer` 会参与 pointer input
- *    的坐标逆变换，倾斜后的点击命中仍然准确，不需要额外做倾斜命中检测。
- *
- * 性能说明：每张卡一个 `graphicsLayer`（只在旋转量变化时重建），滚动时是纯位移绘制，
- * 不做逐帧重排。**帧率仍待真机实测**（本机当前无可用设备）。
- */
-@Composable
-private fun PhotoGrid(
-    cards: List<PhotoCard>,
-    contentBottomPadding: Dp,
-    onCardClick: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    BoxWithConstraints(modifier = modifier.clipToBounds()) {
-        val columnCount = if (maxWidth.value >= WIDE_SCREEN_MIN_WIDTH_DP) {
-            WIDE_COLUMN_COUNT
-        } else {
-            PHONE_COLUMN_COUNT
-        }
-        val columnWidth = (
-            maxWidth - GridScreenPadding * 2 - CardSpacing * (columnCount - 1)
-            ) / columnCount
-        val columnWidthDp = columnWidth.value
-
-        LazyVerticalStaggeredGrid(
-            // Fixed 而不是 Adaptive：每张卡的散落姿态依赖"列宽"这一已知量，
-            // Adaptive 的列数是运行期决定的，会让 inset 计算与实际列宽对不上
-            columns = StaggeredGridCells.Fixed(columnCount),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = GridScreenPadding,
-                end = GridScreenPadding,
-                top = 8.dp,
-                bottom = contentBottomPadding,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(CardSpacing),
-            verticalItemSpacing = CardSpacing,
-        ) {
-            itemsIndexed(
-                items = cards,
-                key = { _, card -> card.id },
-            ) { _, card ->
-                // 高度按夹取后的宽高比算：卡片真实高度就是这个值，
-                // 用它去算旋转外扩，预留量才准
-                val cardHeightDp = columnWidthDp / card.aspectRatio
-                val scatter = remember(card.id, columnWidthDp, cardHeightDp) {
-                    computeCardScatter(
-                        photoId = card.id,
-                        columnWidthDp = columnWidthDp,
-                        cardHeightDp = cardHeightDp,
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        // inset 撑开布局盒，旋转后的角部落在这块空白里，不会压到邻卡
-                        .padding(
-                            horizontal = scatter.horizontalInsetDp.dp,
-                            vertical = scatter.verticalInsetDp.dp,
-                        )
-                        // 垂直错位：两列因此不在同一水平线上，形成错落节奏
-                        .padding(top = scatter.topJitterDp.dp)
-                        .graphicsLayer { rotationZ = scatter.tiltDegrees },
-                ) {
-                    PhotoCardItem(
-                        card = card,
-                        onClick = { onCardClick(card.id) },
-                    )
-                }
-            }
-        }
     }
 }
 

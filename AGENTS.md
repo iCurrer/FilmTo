@@ -13,8 +13,8 @@
 ## 当前项目状态
 
 - 阶段：**M1 进行中**。
-- **已实现**：`data/local`（13 表 + 5 DAO）· `data/media/PhotoImporter`（副本复制、SHA-256 摘要、EXIF 方向校正的缩略图）· `data/repository` 三个实现 · `domain`（模型/接口/三个 UseCase）· `feature/home` 首页六区块（标题区、统计条、**整体倾斜的斜向瀑布流**、FAB、三入口 Dock、空/错/载入三态）· `feature/detail` 照片详情（四态 + 拍摄/胶卷/文件分组 + 横竖屏两套版式）· Photo Picker 导入链路 · `FilmtoApp.kt` 单槽路由（D21）。
-- **照片墙是 D24：每张卡独立倾角 `±4.5°` + 垂直错位，由 `photoId` 确定性派生**（`core/ui/layout/CardScatter.kt`，6 条单测守着「稳定性 / 相邻不同档 / 预留覆盖外扩」）。**禁止给整个网格加统一 `rotationZ`**（D20 已作废）——统一角度看起来像"拍歪的网格截图"。改这个文件前先看 `DESIGN_BASELINE §5`。
+- **已实现**：`data/local`（13 表 + 5 DAO）· `data/media/PhotoImporter`（副本复制、SHA-256 摘要、EXIF 方向校正的缩略图）· `data/repository` 三个实现 · `domain`（模型/接口/三个 UseCase）· `feature/home` 首页六区块（标题区、统计条、**斜向摄影拼贴照片墙**、FAB、三入口 Dock、空/错/载入三态）· `feature/detail` 照片详情（四态 + 拍摄/胶卷/文件分组 + 横竖屏两套版式）· Photo Picker 导入链路 · `FilmtoApp.kt` 单槽路由（D21）。
+- **照片墙是 D25：斜向摄影拼贴，不是网格、也不是整体旋转。** `LazyColumn` 承载照片组（每组 2 张），每组自定义 `Layout` 摆放，x 由算法给出。几何全在 `core/ui/layout/CollageGeometry.kt`（纯函数 + 9 条单测）。两条铁律：① **尺寸必须先定旋转后包围盒宽，再反解卡片宽高**——反过来必然在某个屏宽下压图；② **倾角/比例只依赖 photoId，组级参数才依赖组序号**——把组序号混进倾角，数据一变照片就开始"自己转"。模板 `LazyVerticalStaggeredGrid` 做不出斜向构图（x 由列号决定、接缝垂直），不要改回去。
 - **EXIF 不作为拍摄时间（D23）**：Filmto 处理扫描件，扫描仪 EXIF 时间是扫描日期，写进 `shotAt` 会把老照片排到最前面。拍摄时间只能来自胶卷+帧或用户手填。
 - **未实现**（不要假装存在）：胶卷页、更多页、导入进度与取消、详情页的编辑入口、删除、Dock 模糊的真机帧率验证。
 - 首页视觉以 `DESIGN_BASELINE §5 / §10` 为准；`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**（图上标题「胶片档案」已作废，卡片出界已作废）。
