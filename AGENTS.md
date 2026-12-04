@@ -93,9 +93,11 @@
   `shooting + developing + developed == all` 是恒等式，不许改回三桶。
 
 - **EXIF 不作为拍摄时间（D23）**：Filmto 处理扫描件，扫描仪 EXIF 时间是扫描日期，写进 `shotAt` 会把老照片排到最前面。拍摄时间只能来自胶卷+帧或用户手填。
-- **未实现**（不要假装存在）：胶卷的**帧参数编辑**（卷内网格与详情页已有，D42；状态流转 D47 已做）、记帧与曝光参数、一帧挂多个扫描版本的**添加**入口、设备库页面、库存（D14 未定案）、影集、批量删除、更多页、导入进度与取消、相机与档案的关联、冲洗店（`labName` 无输入入口）。已实现的写链路里**只有导入（D45）、挂帧（D46）与状态流转（D47）有自动化测试**（`app/src/test/.../data/` 六个类 45 条：真实文件系统 + 假 DAO + 假事务）；删除、档案编辑含胶卷帧号、建卷**仍无测试**（项目无 `androidTest/`，Room DAO 与 `FilmtoDatabase` 不可直接构造）。测试基础设施只有 JUnit4 纯 JVM，**不引 Robolectric**（理由见 `ARCHITECTURE §6`）。量化帧率基准仍缺：三层 glass 与无界画布的**观感**已由主人在真机手动确认，但**没有帧率数据**，PERF 类论断按「无数据」处理。
+- **未实现**（不要假装存在）：胶卷的**帧参数编辑**（卷内网格与详情页已有，D42；状态流转 D47 已做）、结构化筛选（按日期/设备/影集；关键词搜索 D49 已做）、记帧与曝光参数、一帧挂多个扫描版本的**添加**入口、设备库页面、库存（D14 未定案）、影集、批量删除、更多页、导入进度与取消、相机与档案的关联、冲洗店（`labName` 无输入入口）。已实现的写链路里**只有导入（D45）、挂帧（D46）与状态流转（D47）有自动化测试**（`app/src/test/.../data/` 六个类 45 条：真实文件系统 + 假 DAO + 假事务）；搜索（D49）的只读链路有 36 条覆盖（`PhotoSearchTest` / `PhotoSearchMapperTest` / `PhotoSearchViewModelTest`，其中 ViewModel 用注入的 `TestScope` + `backgroundScope` 收集，节流只能用真实时间验证——见 D49）；删除、档案编辑含胶卷帧号、建卷**仍无测试**（项目无 `androidTest/`，Room DAO 与 `FilmtoDatabase` 不可直接构造）。测试基础设施只有 JUnit4 纯 JVM，**不引 Robolectric**（理由见 `ARCHITECTURE §6`）。量化帧率基准仍缺：三层 glass 与无界画布的**观感**已由主人在真机手动确认，但**没有帧率数据**，PERF 类论断按「无数据」处理。
 - 首页视觉以 `DESIGN_BASELINE §5 / §10` 为准；`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**（图上标题「胶片档案」已作废，卡片出界已作废）。
 - 新增页面的接入方式：feature 四件套 → 用例进 `AppContainer` → 在 `FilmtoApp.kt` 挂载。禁止在页面内部自行导航。
+- **卡片叠层（D48）**：首页卡片只画「日期 · 地点」一行，胶卷型号与帧号**不再上图**但仍进 `contentDescription`。不要因为「看不见」就把它们从读屏里删掉；也不要再把文字加回照片上——那是主人真机确认过的观感问题。`FrameBadge` 组件已删除，`MediaInk` / `MediaBadgeScrim` 两个 token 保留但当前无使用。
+- **搜索（D49）**：`Idle / Empty / Failed` 三态必须分开画；空关键词**不发查询**（`LIKE '%%'` 会把全库当命中）；SQL 只按 `PhotoSearch.sqlTerm`（最长的一个词）过滤、多词由 `PhotoSearch.matches` 在内存收紧，**两条路共用同一个纯函数**，改一处必须改另一处。多词跨字段**有意不命中**（§13.7 D-10），不要「顺手改成模糊匹配」。
 
 ## 硬性约束
 
