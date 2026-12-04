@@ -1,8 +1,10 @@
 package com.filmto.app.domain.repository
 
 import com.filmto.app.domain.model.FileDeletionOutcome
+import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
+import com.filmto.app.domain.model.PhotoChoice
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.PhotoProfile
 import kotlinx.coroutines.flow.Flow
@@ -75,4 +77,34 @@ interface PhotoRepository {
      *   编辑期间被别人删掉是正常的并发结果，不是错误。
      */
     suspend fun updateProfile(photoId: Long, profile: PhotoProfile): Boolean
+
+    /**
+     * 帧关联选择器的候选照片（D46）：还没有归帧的那些。
+     *
+     * 顺序与瀑布流一致（拍摄时间倒序，缺失时按导入时间），最近导入的扫描图排在最前。
+     * 返回全量而不是带分页参数：扫描图是几十张的量级，而选择器需要"看得到全部
+     * 还没归帧的照片"，分页会在用户以为挑完了之后还藏着几张。
+     */
+    fun observeUnassignedPhotos(): Flow<List<PhotoChoice>>
+
+    /**
+     * 把一张照片挂到某一帧上（D46）。
+     *
+     * 实现约定：
+     * 1. **只允许挂到空帧**：目标帧已有照片时返回 [FrameAttachResult.FrameOccupied]，
+     *    一个字段都不写。"后到者当副版本"看着更宽容，但副版本在首页与帧网格
+     *    都不显示，用户会看到"关联成功了却什么都没有"；
+     * 2. **判空与写入必须在同一个事务里**：界面上的空帧是点击那一刻的快照，
+     *    中间的并发会让同帧出现两条主版本，而库层没有约束能兜住（DATA_MODEL §2 C2）；
+     * 3. **只写关联三列 + 主版本标记**，用户填过的标题、备注、日期一律不碰。
+     *
+     * @param frameId 必须已经由「卷 + 帧号」校验过归属（`AttachPhotoToFrameUseCase`），
+     *   这一层不重复查帧——多一次查询只会多一个与写入不一致的窗口。
+     */
+    suspend fun attachToFrame(
+        photoId: Long,
+        rollId: Long,
+        frameId: Long,
+        frameNo: Int,
+    ): FrameAttachResult
 }

@@ -5,9 +5,11 @@ import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.FilmRollSummary
 import com.filmto.app.domain.model.FilmStockOption
 import com.filmto.app.domain.model.FilmRollDetail
+import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.domain.model.FrameOption
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
+import com.filmto.app.domain.model.PhotoChoice
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.PhotoProfile
 import com.filmto.app.domain.model.PhotoProfileDraft
@@ -352,5 +354,14 @@ class UpdatePhotoProfileUseCaseTest {
             lastProfile = profile
             return recordExists
         }
+
+        override fun observeUnassignedPhotos(): Flow<List<PhotoChoice>> = flowOf(emptyList())
+
+        override suspend fun attachToFrame(
+            photoId: Long,
+            rollId: Long,
+            frameId: Long,
+            frameNo: Int,
+        ): FrameAttachResult = FrameAttachResult.Failed
     }
 }

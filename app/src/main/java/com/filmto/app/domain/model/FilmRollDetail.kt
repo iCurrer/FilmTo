@@ -43,6 +43,10 @@ data class FilmRollDetail(
  * [photoId] 为 null 是**正常状态**：用户很少拍满整卷，空格必须画出来。
  * [thumbnailPath] 可能为 null 而 [photoId] 非空——照片文件被外部清理掉的情况
  * 在真机上一定会遇到，那时画占位底色，不要让整格消失。
+ *
+ * [thumbnailPath] 是**绝对路径**（D46），可直接交给 `File` / 图片加载器。
+ * 数据库里存的是相对路径，转换在 Repository 里做一次；界面不许自己拼（R2），
+ * 也不许假设它已经是绝对路径以外的任何形式。
  */
 data class FrameCell(
     val frameNo: Int,

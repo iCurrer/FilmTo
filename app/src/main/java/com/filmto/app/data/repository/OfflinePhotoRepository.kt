@@ -12,9 +12,12 @@ import com.filmto.app.data.local.model.PhotoDetailRow
 import com.filmto.app.data.media.CommittedPhoto
 import com.filmto.app.data.media.PhotoStager
 import com.filmto.app.data.media.StagedPhoto
+import com.filmto.app.data.media.absoluteMediaPath
 import com.filmto.app.domain.model.FileDeletionOutcome
+import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
+import com.filmto.app.domain.model.PhotoChoice
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.PhotoProfile
 import com.filmto.app.domain.model.filmDisplayName
@@ -200,6 +203,74 @@ class OfflinePhotoRepository(
         }
 
     /**
+     * 帧关联选择器的候选照片（D46）。
+     *
+     * 只映射四列，路径在这一层拼成绝对路径——界面拿到的 `thumbnailPath` 必须是
+     * 能直接交给加载器的形式（`PhotoChoice` 的契约），否则就会出现"帧网格画不出图"
+     * 那类问题（D46 的修复对象）。
+     */
+    override fun observeUnassignedPhotos(): Flow<List<PhotoChoice>> =
+        photoRecordDao.observeUnassigned().map { rows ->
+            rows.map { row ->
+                PhotoChoice(
+                    id = row.id,
+                    thumbnailPath = resolve(row.thumbnailPath),
+                    width = row.width,
+                    height = row.height,
+                    shotAt = row.shotAt,
+                )
+            }
+        }
+
+    /**
+     * 把一张照片挂到某一帧上（D46）。
+     *
+     * ## 为什么判空与写入必须在同一个事务里
+     *
+     * 界面上的"这一帧是空的"是点击那一刻的快照。用户点开选择器、挑了一张图，
+     * 这中间可能有另一个入口（或者将来的一次批量关联）把这一帧填上了。
+     * 若不做事务内的二次判空，两张照片会同时成为这一帧的主版本——
+     * 而 `photo_records` 上没有任何约束能阻止它（DATA_MODEL §2 C2 明确把这条
+     * 不变量交给 UseCase 维护）。结果是网格里显示一张、首页里显示另一张。
+     *
+     * ## 为什么"后到者变副版本"不是更好的选择
+     *
+     * 首页瀑布流与帧网格都只取主版本（`isPrimaryForFrame = 1`）。副版本挂上去之后
+     * 在两处都看不见，用户看到的是"提示关联成功，但那一格还是空的"。
+     * 宁可返回 `FrameOccupied` 让他重新看一眼，也不制造一条看不见的记录。
+     */
+    override suspend fun attachToFrame(
+        photoId: Long,
+        rollId: Long,
+        frameId: Long,
+        frameNo: Int,
+    ): FrameAttachResult = withContext(Dispatchers.IO) {
+        try {
+            transactions.inTransaction {
+                if (photoRecordDao.countByFrame(frameId) > 0) {
+                    return@inTransaction FrameAttachResult.FrameOccupied
+                }
+                val updated = photoRecordDao.attachToFrame(
+                    id = photoId,
+                    filmRollId = rollId,
+                    frameId = frameId,
+                    frameNo = frameNo,
+                    // 挂上去的这张就是这一帧的代表图：帧网格与瀑布流都只画主版本
+                    isPrimary = true,
+                    updatedAt = System.currentTimeMillis(),
+                )
+                if (updated == 0) FrameAttachResult.PhotoMissing else FrameAttachResult.Attached(frameNo)
+            }
+        } catch (cancelled: CancellationException) {
+            // 页面销毁导致的取消不是失败，必须原样抛出（同导入链路）
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e(TAG, "挂帧失败：photo=$photoId frame=$frameId", error)
+            FrameAttachResult.Failed
+        }
+    }
+
+    /**
      * 删除一条照片档案（D38）。
      *
      * ## 为什么必须先删记录、后删文件
@@ -305,8 +376,7 @@ class OfflinePhotoRepository(
     )
 
     /** 空路径原样返回，避免 `File(root, "")` 拼出目录本身导致加载器去读一个目录。 */
-    private fun resolve(relativePath: String): String =
-        if (relativePath.isBlank()) "" else File(mediaRoot, relativePath).absolutePath
+    private fun resolve(relativePath: String): String = absoluteMediaPath(mediaRoot, relativePath)
 
     /**
      * 详情投影映射。

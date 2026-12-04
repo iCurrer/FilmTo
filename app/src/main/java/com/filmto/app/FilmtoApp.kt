@@ -28,6 +28,7 @@ import com.filmto.app.core.ui.component.DockMargin
 import com.filmto.app.core.ui.component.FilmtoDock
 import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
 import com.filmto.app.core.ui.navigation.AppTab
+import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.feature.detail.PhotoDetailEffect
 import com.filmto.app.feature.detail.PhotoDetailScreen
 import com.filmto.app.feature.detail.PhotoDetailViewModel
@@ -95,6 +96,10 @@ fun FilmtoApp() {
     var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     var openedPhotoId by rememberSaveable { mutableStateOf(-1L) }
     var openedRollId by rememberSaveable { mutableStateOf(-1L) }
+    // 照片详情从哪来（首页 / 胶卷详情）。路由是单层的，返回目标只能靠这个记住——
+    // 从胶卷详情点开某一张扫描图，返回时回到那一卷才对；一律回首页会让用户
+    // 每次都要重新找一遍自己在看哪一卷（同 rollCreateOrigin 的理由）
+    var photoDetailOrigin by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     // 建卷页从哪来（列表 / 首页）。路由是单层的，返回目标只能靠这个记住——
     // 否则从首页进去建卷，退回时会落在胶卷列表，用户会以为自己走错了页面
     var rollCreateOrigin by rememberSaveable { mutableStateOf(ROUTE_HOME) }
@@ -134,8 +139,8 @@ fun FilmtoApp() {
                 PhotoDetailRoute(
                     container = container,
                     photoId = openedPhotoId,
-                    // 返回首页：照片墙由 Room 的 Flow 自己更新，不需要额外通知
-                    onBack = { route = ROUTE_HOME },
+                    // 返回来源页：照片墙与帧网格都靠 Room 的 Flow 自己更新，不需要额外通知
+                    onBack = { route = photoDetailOrigin },
                     onEdit = { route = ROUTE_PHOTO_EDIT },
                 )
             }
@@ -192,6 +197,11 @@ fun FilmtoApp() {
                     container = container,
                     rollId = openedRollId,
                     onBack = { route = ROUTE_FILM },
+                    onOpenPhoto = { photoId ->
+                        openedPhotoId = photoId
+                        photoDetailOrigin = ROUTE_ROLL_DETAIL
+                        route = ROUTE_PHOTO_DETAIL
+                    },
                 )
             }
 
@@ -200,6 +210,9 @@ fun FilmtoApp() {
                     container = container,
                     onPhotoClick = { clickedId ->
                         openedPhotoId = clickedId
+                        // 从首页进照片详情，返回就回首页（默认值即首页，这里显式重置，
+                        // 避免上一次从胶卷详情进来留下的来源还生效）
+                        photoDetailOrigin = ROUTE_HOME
                         route = ROUTE_PHOTO_DETAIL
                     },
                     onOpenSettings = { route = ROUTE_SETTINGS },
@@ -422,16 +435,51 @@ private fun FilmRollDetailRoute(
     container: AppContainer,
     rollId: Long,
     onBack: () -> Unit,
+    onOpenPhoto: (Long) -> Unit,
 ) {
     val detailViewModel: FilmRollDetailViewModel = viewModel(
         factory = FilmRollDetailViewModel.factory(container),
     )
     LaunchedEffect(rollId) { detailViewModel.open(rollId) }
     val state by detailViewModel.uiState.collectAsStateWithLifecycle()
+    val picker by detailViewModel.picker.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    LaunchedEffect(detailViewModel) {
+        detailViewModel.effects.collect { result ->
+            // 每一种失败都要说清"下一步能做什么"。这里统一只说事实与出路，
+            // 不写"出错了"——用户从"这一帧刚有照片了"能立刻知道该换一格
+            snackbarHostState.showSnackbar(
+                when (result) {
+                    is FrameAttachResult.Attached ->
+                        resources.getString(R.string.roll_frame_attach_success, result.frameNo)
+
+                    FrameAttachResult.FrameMissing ->
+                        resources.getString(R.string.roll_frame_attach_frame_missing)
+
+                    FrameAttachResult.FrameOccupied ->
+                        resources.getString(R.string.roll_frame_attach_occupied)
+
+                    FrameAttachResult.PhotoMissing ->
+                        resources.getString(R.string.roll_frame_attach_photo_missing)
+
+                    FrameAttachResult.Failed ->
+                        resources.getString(R.string.roll_frame_attach_failed)
+                },
+            )
+        }
+    }
 
     FilmRollDetailScreen(
         state = state,
         onBack = onBack,
+        picker = picker,
+        onOpenFrame = detailViewModel::openPicker,
+        onOpenPhoto = onOpenPhoto,
+        onDismissPicker = detailViewModel::closePicker,
+        onPickPhoto = detailViewModel::attach,
+        snackbarHostState = snackbarHostState,
     )
 }
 

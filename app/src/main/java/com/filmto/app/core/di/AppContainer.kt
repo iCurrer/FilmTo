@@ -13,6 +13,7 @@ import com.filmto.app.domain.repository.CameraRepository
 import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.repository.PhotoRepository
 import com.filmto.app.domain.repository.SettingsRepository
+import com.filmto.app.domain.usecase.AttachPhotoToFrameUseCase
 import com.filmto.app.domain.usecase.CreateFilmRollUseCase
 import com.filmto.app.domain.usecase.DeletePhotoUseCase
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
@@ -21,6 +22,7 @@ import com.filmto.app.domain.usecase.ObserveFilmRollsUseCase
 import com.filmto.app.domain.usecase.ObserveFilmStocksUseCase
 import com.filmto.app.domain.usecase.ObserveHomeFeedUseCase
 import com.filmto.app.domain.usecase.ObservePhotoDetailUseCase
+import com.filmto.app.domain.usecase.ObserveUnassignedPhotosUseCase
 import com.filmto.app.domain.usecase.UpdatePhotoProfileUseCase
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +89,8 @@ class AppContainer(context: Context) {
             filmRollDao = database.filmRollDao(),
             filmStockDao = database.filmStockDao(),
             frameRecordDao = database.frameRecordDao(),
+            // 帧网格要画缩略图，而库里存的是相对路径（D46）
+            mediaRoot = mediaRoot,
         )
     }
 
@@ -151,6 +155,19 @@ class AppContainer(context: Context) {
     /** 型号选择器的数据源（D42）：预置库 + 用户自建过。 */
     val observeFilmStocksUseCase: ObserveFilmStocksUseCase by lazy {
         ObserveFilmStocksUseCase(rolls = filmRollRepository)
+    }
+
+    /** 帧关联的候选照片（D46）：还没归帧的那些。 */
+    val observeUnassignedPhotosUseCase: ObserveUnassignedPhotosUseCase by lazy {
+        ObserveUnassignedPhotosUseCase(photos = photoRepository)
+    }
+
+    /** 把一张照片挂到某一帧（D46）：帧号 → frameId 的校验在这里做。 */
+    val attachPhotoToFrameUseCase: AttachPhotoToFrameUseCase by lazy {
+        AttachPhotoToFrameUseCase(
+            photos = photoRepository,
+            rolls = filmRollRepository,
+        )
     }
 
     /** 进程终止时释放长生命周期资源，避免协程泄漏。 */

@@ -7,6 +7,7 @@ import androidx.room.Query
 import com.filmto.app.data.local.entity.PhotoAssetEntity
 import com.filmto.app.data.local.entity.PhotoRecordEntity
 import com.filmto.app.data.local.model.PhotoCardRow
+import com.filmto.app.data.local.model.PhotoChoiceRow
 import com.filmto.app.data.local.model.PhotoDetailRow
 import kotlinx.coroutines.flow.Flow
 
@@ -120,6 +121,75 @@ interface PhotoRecordDao {
         filmRollId: Long?,
         frameId: Long?,
         frameNo: Int?,
+        updatedAt: Long,
+    ): Int
+
+    /**
+     * 帧关联选择器的候选照片（D46）：**还没有归帧**的照片。
+     *
+     * 判据是 `frameId IS NULL` 而不是 `filmRollId IS NULL`：一张照片可以只挂了卷
+     * 但还没落到具体帧（D40 允许这种弱关联），它仍然是"待归帧"的候选。
+     *
+     * 已归帧的照片**不进候选**。若允许把别的帧上的照片拉过来，用户会在胶卷详情页
+     * 里悄悄拆掉另一卷/另一帧的关联，而那个页面上没有任何痕迹说明照片被搬走了。
+     * 换帧要回到照片自己的档案编辑页做——那里能看到"当前是哪一卷第几帧"。
+     *
+     * 顺序按拍摄时间、缺失时按导入时间倒序，与瀑布流同一口径：最近导入的扫描图
+     * 通常就是用户刚想归帧的那批。
+     */
+    @Query(
+        """
+        SELECT p.id AS id,
+               a.thumbnailPath AS thumbnailPath,
+               a.width AS width,
+               a.height AS height,
+               p.shotAt AS shotAt
+        FROM photo_records p
+        INNER JOIN photo_assets a ON a.id = p.assetId
+        WHERE p.frameId IS NULL
+        ORDER BY COALESCE(p.shotAt, p.createdAt) DESC
+        """,
+    )
+    fun observeUnassigned(): Flow<List<PhotoChoiceRow>>
+
+    /**
+     * 某一帧上已有几条照片记录（D46）。
+     *
+     * 只用于挂帧前判断「这一帧还是空的吗」。必须与写入在**同一个事务**里：
+     * 界面上的空帧是点击那一刻的快照，两次点击之间可能有别的入口把它填上了，
+     * 直接写会造出同帧两条 `isPrimaryForFrame = 1`，而数据库层没有任何约束能阻止
+     * （DATA_MODEL §2 C2 把这条不变量交给 UseCase 维护）。
+     */
+    @Query("SELECT COUNT(*) FROM photo_records WHERE frameId = :frameId")
+    suspend fun countByFrame(frameId: Long): Int
+
+    /**
+     * 把一张照片挂到某一帧上（D46）。
+     *
+     * 三列同进同退（D40 铁律⑤）：`filmRollId` / `frameId` / `frameNo` 一起写。
+     * 只写这三列加 `isPrimaryForFrame` 与 `updatedAt`——标题、备注、拍摄日期等
+     * 用户填过的内容一个都不能碰，所以**不用 `@Update(entity)` 整行写回**
+     * （理由同 [updateProfile]）。
+     *
+     * @return 受影响行数。0 表示照片已被并发删除，上层据此提示而不是假装成功。
+     */
+    @Query(
+        """
+        UPDATE photo_records
+        SET filmRollId = :filmRollId,
+            frameId = :frameId,
+            frameNo = :frameNo,
+            isPrimaryForFrame = :isPrimary,
+            updatedAt = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun attachToFrame(
+        id: Long,
+        filmRollId: Long,
+        frameId: Long,
+        frameNo: Int,
+        isPrimary: Boolean,
         updatedAt: Long,
     ): Int
 

@@ -7,6 +7,7 @@ import com.filmto.app.data.local.dao.PhotoRecordDao
 import com.filmto.app.data.local.entity.PhotoAssetEntity
 import com.filmto.app.data.local.entity.PhotoRecordEntity
 import com.filmto.app.data.local.model.PhotoCardRow
+import com.filmto.app.data.local.model.PhotoChoiceRow
 import com.filmto.app.data.local.model.PhotoDetailRow
 import com.filmto.app.data.media.CommittedPhoto
 import com.filmto.app.data.media.ImportFileStore
@@ -340,6 +341,19 @@ class PhotoImportIntegrityTest {
         override fun observeCards(limit: Int): Flow<List<PhotoCardRow>> = unsupported()
 
         override fun observeDetail(photoId: Long): Flow<PhotoDetailRow?> = unsupported()
+
+        override fun observeUnassigned(): Flow<List<PhotoChoiceRow>> = unsupported()
+
+        override suspend fun countByFrame(frameId: Long): Int = unsupported()
+
+        override suspend fun attachToFrame(
+            id: Long,
+            filmRollId: Long,
+            frameId: Long,
+            frameNo: Int,
+            isPrimary: Boolean,
+            updatedAt: Long,
+        ): Int = unsupported()
     }
 
     private class StubAlbumDao : AlbumDao {

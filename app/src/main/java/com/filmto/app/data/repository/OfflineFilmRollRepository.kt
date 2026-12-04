@@ -8,6 +8,7 @@ import com.filmto.app.data.local.dao.FrameRecordDao
 import com.filmto.app.data.local.entity.FilmRollEntity
 import com.filmto.app.data.local.entity.FilmStockEntity
 import com.filmto.app.data.local.entity.FrameRecordEntity
+import com.filmto.app.data.media.absoluteMediaPath
 import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FilmRollSummary
 import com.filmto.app.domain.model.FilmStockOption
@@ -19,6 +20,7 @@ import com.filmto.app.domain.model.RollPersistResult
 import com.filmto.app.domain.model.RollStatus
 import com.filmto.app.domain.model.filmCoverOf
 import com.filmto.app.domain.repository.FilmRollRepository
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -33,12 +35,17 @@ import kotlinx.coroutines.withContext
  * 拆开后"建卷要同时建帧"这件事就必须跨两个实现类用外层事务协调，
  * 反而更难保证原子性。等帧有独立的写入方（记帧页、曝光参数编辑）时，
  * 再把帧的部分拆成 `OfflineFrameRepository`——那时它们才真的该分开。
+ *
+ * @param mediaRoot 私有媒体目录（`filesDir/media/`）。帧网格要画缩略图，而库里
+ *   `photo_assets.thumbnailPath` 存的是**相对路径**（D12），必须在这里拼成绝对路径
+ *   再交给界面。拼路径的规则只有一份：[absoluteMediaPath]。
  */
 class OfflineFilmRollRepository(
     private val database: FilmtoDatabase,
     private val filmRollDao: FilmRollDao,
     private val filmStockDao: FilmStockDao,
     private val frameRecordDao: FrameRecordDao,
+    private val mediaRoot: File,
 ) : FilmRollRepository {
 
     override fun observeShotRollCount(): Flow<Int> = filmRollDao.observeShotRollCount()
@@ -131,7 +138,15 @@ class OfflineFilmRollRepository(
                 note = row.note,
                 cameraName = row.cameraName,
                 photoCount = row.photoCount,
-                frames = cells.map { FrameCell(it.frameNo, it.photoId, it.thumbnailPath) },
+                frames = cells.map { cell ->
+                    FrameCell(
+                        frameNo = cell.frameNo,
+                        photoId = cell.photoId,
+                        // 空帧的 thumbnailPath 是 null（子查询没有命中），不是空串；
+                        // 非空时拼成绝对路径，界面直接交给 File 就能读（D46）
+                        thumbnailPath = cell.thumbnailPath?.let { absoluteMediaPath(mediaRoot, it) },
+                    )
+                },
             )
         }
 
