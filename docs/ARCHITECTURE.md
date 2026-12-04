@@ -87,10 +87,14 @@ class AppContainer(context: Context) {
     val photoImporter: PhotoImporter by lazy { PhotoImporter(appContext, mediaRoot) }
     val transactionRunner: TransactionRunner by lazy { RoomTransactionRunner(database) }
     val photoRepository: PhotoRepository by lazy { OfflinePhotoRepository(...) }
+    // 胶卷仓储也要 mediaRoot：帧网格的缩略图是库里的相对路径，必须在这一层拼成绝对路径（D46）
+    val filmRollRepository: FilmRollRepository by lazy { OfflineFilmRollRepository(..., mediaRoot = mediaRoot) }
 
     val observeHomeFeedUseCase: ObserveHomeFeedUseCase by lazy { ... }
     val importPhotosUseCase: ImportPhotosUseCase by lazy { ... }
     val observePhotoDetailUseCase: ObservePhotoDetailUseCase by lazy { ... }
+    val observeUnassignedPhotosUseCase: ObserveUnassignedPhotosUseCase by lazy { ... }  // D46
+    val attachPhotoToFrameUseCase: AttachPhotoToFrameUseCase by lazy { ... }            // D46
 }
 ```
 
