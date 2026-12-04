@@ -9,6 +9,7 @@ import com.filmto.app.data.local.entity.PhotoRecordEntity
 import com.filmto.app.data.local.model.PhotoCardRow
 import com.filmto.app.data.local.model.PhotoChoiceRow
 import com.filmto.app.data.local.model.PhotoDetailRow
+import com.filmto.app.data.local.model.PhotoSearchRow
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -233,6 +234,63 @@ interface PhotoRecordDao {
         """,
     )
     fun observeCards(limit: Int): Flow<List<PhotoCardRow>>
+
+    /**
+     * 档案搜索（D49）。
+     *
+     * ## 为什么不复用 `observeCards`
+     *
+     * 卡片投影只取"画在卡片上的字段"，而搜索必须能命中**备注**与**标题**——
+     * 恰恰是卡片不画的两列。用卡片投影去搜，用户会搜到"这条明明有这段文字"却搜不出来。
+     *
+     * ## 关键词的两种形态（`LIKE` + 内存二次过滤）
+     *
+     * 用户可能输入「上海 夜景」。这里取**最长的一个词**（`longestTerm`）做 `LIKE`：
+     * 取最长而不是取第一个，是因为它通常最能缩小范围，且不会被"a 上海"这类
+     * 一个字母开头的前缀拖成全库扫描。
+     *
+     * 剩下的词交给 [matchSearchRow] 在内存里判——**不能**拼成
+     * `LIKE '%a%' AND LIKE '%b%'`，那要么写死词数、要么拼动态 SQL；而 SQL 侧放宽、
+     * 内存侧收紧，正好让"多词"也能工作，且两处规则只靠一个纯函数对齐
+     * （`PhotoSearch.matches`，同一个对象被内存侧使用）。
+     *
+     * ## 口径与瀑布流一致
+     *
+     * 只搜主版本（`isPrimaryForFrame = 1`）与未归帧的独立照片：副版本在首页与帧网格
+     * 都不显示，搜到它等于给用户一个点不进去的幽灵结果。`ORDER BY` 也同
+     * `observeCards`，保证"搜到的第一条"与"首页最上面那张"是同一张。
+     *
+     * @param longestTerm 已由 `PhotoSearch.normalizeQuery` 处理过的**单词**（不会含空白、非空）。
+     * @param limit 结果上限。搜索页是"找到那一张"，不是浏览全库。
+     */
+    @Query(
+        """
+        SELECT p.id AS id,
+               a.thumbnailPath AS thumbnailPath,
+               a.width AS width,
+               a.height AS height,
+               p.title AS title,
+               p.note AS note,
+               s.brand AS filmBrand,
+               s.model AS filmModel,
+               p.shotAt AS shotAt,
+               p.locationText AS locationText,
+               p.frameNo AS frameNo
+        FROM photo_records p
+        INNER JOIN photo_assets a ON a.id = p.assetId
+        LEFT JOIN film_rolls r ON r.id = p.filmRollId
+        LEFT JOIN film_stocks s ON s.id = r.filmStockId
+        WHERE (p.isPrimaryForFrame = 1 OR p.frameId IS NULL)
+          AND (p.title LIKE '%' || :longestTerm || '%' COLLATE NOCASE
+               OR p.note LIKE '%' || :longestTerm || '%' COLLATE NOCASE
+               OR p.locationText LIKE '%' || :longestTerm || '%' COLLATE NOCASE
+               OR s.brand LIKE '%' || :longestTerm || '%' COLLATE NOCASE
+               OR s.model LIKE '%' || :longestTerm || '%' COLLATE NOCASE)
+        ORDER BY COALESCE(p.shotAt, p.createdAt) DESC
+        LIMIT :limit
+        """,
+    )
+    fun searchCards(longestTerm: String, limit: Int): Flow<List<PhotoSearchRow>>
 
     /**
      * 单张照片的完整详情（PRD F1.1「点击进照片详情」）。

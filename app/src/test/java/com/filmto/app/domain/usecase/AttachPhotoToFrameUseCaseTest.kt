@@ -11,6 +11,7 @@ import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoChoice
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.PhotoProfile
+import com.filmto.app.domain.model.PhotoSearchHit
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollPersistResult
 import com.filmto.app.domain.model.RollAdvanceResult
@@ -95,6 +96,9 @@ class AttachPhotoToFrameUseCaseTest {
         var attachedFrameNo: Int? = null
 
         override fun observeCards(limit: Int): Flow<List<PhotoCard>> = flowOf(emptyList())
+
+        // 搜索（D49）：这两个测试只关心写路径，搜索给空流即可（不参与断言）
+        override fun search(query: String): Flow<List<PhotoSearchHit>> = flowOf(emptyList())
 
         override fun observeVisibleCount(): Flow<Int> = flowOf(0)
 

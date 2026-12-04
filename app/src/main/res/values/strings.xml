@@ -306,6 +306,28 @@
     <string name="settings_layout_selected">已选中</string>
     <string name="settings_unbounded_hint">照片少于 %1$d 张时，无界模式会自动改用普通模式</string>
 
+    <!-- 搜索（D49） -->
+    <string name="search_hint">型号、备注、地点</string>
+    <string name="search_clear_a11y">清空关键词</string>
+    <string name="search_idle_title">输入关键词开始搜索</string>
+    <string name="search_idle_description">可以搜型号、标题、备注与拍摄地点</string>
+    <string name="search_empty_title">没有找到相关照片</string>
+    <string name="search_empty_description">换个词试试，型号、地点、备注都支持</string>
+    <string name="search_error_title">搜索失败</string>
+    <string name="search_error_description">数据可能正在迁移，或设备存储空间不足</string>
+    <string name="search_result_count">%1$d 张照片</string>
+    <string name="search_result_count_capped">前 %1$d 张照片</string>
+    <!-- 命中位置：告诉用户"为什么这条被搜到"，否则标题日期都对不上的结果像是搜错了 -->
+    <string name="search_match_title">标题</string>
+    <string name="search_match_note">备注</string>
+    <string name="search_match_stock">型号</string>
+    <string name="search_match_location">地点</string>
+    <string name="search_match_other">内容</string>
+    <string name="search_match_label">%1$s：%2$s</string>
+    <!-- 胶卷与帧号保留在搜索结果里（D48 只是不再压在照片上）：搜索时它就是最有效的定位依据 -->
+    <string name="search_roll_frame">%1$s · 第 %2$d 帧</string>
+    <string name="search_untitled">未命名照片</string>
+
     <!-- 通用 -->
     <string name="common_back">返回</string>
     <string name="common_feature_pending">该功能将在后续版本接入</string>

@@ -5,8 +5,6 @@ package com.filmto.app.feature.home
  */
 sealed interface HomeEvent {
 
-    data object SearchClick : HomeEvent
-
     /** 读取失败后的重试。 */
     data object RetryClick : HomeEvent
 

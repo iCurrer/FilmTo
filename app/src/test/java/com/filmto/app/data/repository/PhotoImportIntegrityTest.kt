@@ -7,6 +7,7 @@ import com.filmto.app.data.local.dao.PhotoRecordDao
 import com.filmto.app.data.local.entity.PhotoAssetEntity
 import com.filmto.app.data.local.entity.PhotoRecordEntity
 import com.filmto.app.data.local.model.PhotoCardRow
+import com.filmto.app.data.local.model.PhotoSearchRow
 import com.filmto.app.data.local.model.PhotoChoiceRow
 import com.filmto.app.data.local.model.PhotoDetailRow
 import com.filmto.app.data.media.CommittedPhoto
@@ -339,6 +340,8 @@ class PhotoImportIntegrityTest {
         override fun observeVisibleCount(): Flow<Int> = unsupported()
 
         override fun observeCards(limit: Int): Flow<List<PhotoCardRow>> = unsupported()
+
+        override fun searchCards(longestTerm: String, limit: Int): Flow<List<PhotoSearchRow>> = unsupported()
 
         override fun observeDetail(photoId: Long): Flow<PhotoDetailRow?> = unsupported()
 

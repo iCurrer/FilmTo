@@ -113,6 +113,7 @@ fun HomeScreen(
     onEvent: (HomeEvent) -> Unit,
     onPhotoClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
     onCreateRoll: () -> Unit,
     glassBackdrop: HazeState,
     canvasInteraction: MutableState<Boolean>,
@@ -259,7 +260,9 @@ fun HomeScreen(
             glassBackdrop = hazeState,
             heightPx = topBarHeightPx,
             onHeightChanged = { topHeight -> topBarHeightPx = topHeight },
-            onSearchClick = { onEvent(HomeEvent.SearchClick) },
+            // 搜索是二级页面，路由归宿主（D49）。以前这里走 HomeEvent.SearchClick，
+            // 只会弹一句"该功能将在后续版本接入"
+            onSearchClick = onOpenSearch,
             onSettingsClick = onOpenSettings,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -376,6 +379,7 @@ private fun HomeScreenEmptyPreview() {
             onEvent = {},
             onPhotoClick = {},
             onOpenSettings = {},
+            onOpenSearch = {},
             onCreateRoll = {},
             // 预览里没有 shell 下发，就地造一份：Dock 不在这一页，
             // 这两个参数只影响"照片墙会不会被采到模糊"
@@ -444,6 +448,7 @@ private fun HomeScreenContentPreview() {
             onEvent = {},
             onPhotoClick = {},
             onOpenSettings = {},
+            onOpenSearch = {},
             onCreateRoll = {},
             // 预览里没有 shell 下发，就地造一份：Dock 不在这一页，
             // 这两个参数只影响"照片墙会不会被采到模糊"

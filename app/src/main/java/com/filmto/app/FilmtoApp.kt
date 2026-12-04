@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.compose.BackHandler
 import com.filmto.app.core.di.AppContainer
 import com.filmto.app.core.ui.component.DockMargin
 import com.filmto.app.core.ui.component.FilmtoDock
@@ -52,6 +53,8 @@ import com.filmto.app.feature.film.messageRes
 import com.filmto.app.feature.home.HomeEffect
 import com.filmto.app.feature.home.HomeScreen
 import com.filmto.app.feature.home.HomeViewModel
+import com.filmto.app.feature.search.PhotoSearchScreen
+import com.filmto.app.feature.search.PhotoSearchViewModel
 import com.filmto.app.feature.settings.SettingsScreen
 import com.filmto.app.feature.settings.SettingsViewModel
 import dev.chrisbanes.haze.HazeState
@@ -134,7 +137,8 @@ fun FilmtoApp() {
         route == ROUTE_PHOTO_EDIT ||
         route == ROUTE_SETTINGS ||
         route == ROUTE_ROLL_CREATE ||
-        route == ROUTE_ROLL_DETAIL
+        route == ROUTE_ROLL_DETAIL ||
+        route == ROUTE_SEARCH
 
     Box(modifier = Modifier.fillMaxSize()) {
         when (route) {
@@ -154,6 +158,20 @@ fun FilmtoApp() {
                     container = container,
                     photoId = openedPhotoId,
                     onBack = { route = ROUTE_PHOTO_DETAIL },
+                )
+            }
+
+            // 搜索结果点开照片，返回要回到搜索结果——「刚刚搜出来的那一屏」比首页更有用。
+            // 复用 photoDetailOrigin，不新增第二个来源变量（两者语义相同：详情页从哪来）
+            ROUTE_SEARCH -> stateHolder.SaveableStateProvider(key = ROUTE_SEARCH) {
+                PhotoSearchRoute(
+                    container = container,
+                    onBack = { route = ROUTE_HOME },
+                    onOpenPhoto = { photoId ->
+                        openedPhotoId = photoId
+                        photoDetailOrigin = ROUTE_SEARCH
+                        route = ROUTE_PHOTO_DETAIL
+                    },
                 )
             }
 
@@ -219,6 +237,7 @@ fun FilmtoApp() {
                         route = ROUTE_PHOTO_DETAIL
                     },
                     onOpenSettings = { route = ROUTE_SETTINGS },
+                    onOpenSearch = { route = ROUTE_SEARCH },
                     onCreateRoll = {
                         rollCreateOrigin = ROUTE_HOME
                         route = ROUTE_ROLL_CREATE
@@ -275,6 +294,7 @@ private fun HomeRoute(
     container: AppContainer,
     onPhotoClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
     onCreateRoll: () -> Unit,
     glassBackdrop: HazeState,
     canvasInteraction: MutableState<Boolean>,
@@ -304,6 +324,7 @@ private fun HomeRoute(
         onEvent = homeViewModel::onEvent,
         onPhotoClick = onPhotoClick,
         onOpenSettings = onOpenSettings,
+        onOpenSearch = onOpenSearch,
         onCreateRoll = onCreateRoll,
         // Dock 已不在首页（D43）：采样源与"画布在动"都由 shell 持有，这里只转发
         glassBackdrop = glassBackdrop,
@@ -519,6 +540,38 @@ private fun FilmRollDetailRoute(
 }
 
 /**
+ * 搜索页路由（D49）。
+ *
+ * 与设置页一样是独立 ViewModel：搜索页只读，不写库，也不产生任何副作用，
+ * 所以不需要 effect 通道，只取两个状态（输入框内容 + 派生结果）。
+ */
+@Composable
+private fun PhotoSearchRoute(
+    container: AppContainer,
+    onBack: () -> Unit,
+    onOpenPhoto: (Long) -> Unit,
+) {
+    val searchViewModel: PhotoSearchViewModel = viewModel(
+        factory = PhotoSearchViewModel.factory(container),
+    )
+    val query by searchViewModel.query.collectAsStateWithLifecycle()
+    val state by searchViewModel.uiState.collectAsStateWithLifecycle()
+
+    // 系统返回键与左上角箭头同一个动作：搜索页没有"部分退出的子状态"
+    BackHandler(onBack = onBack)
+
+    PhotoSearchScreen(
+        query = query,
+        state = state,
+        onQueryChange = searchViewModel::onQueryChange,
+        onSubmit = searchViewModel::submit,
+        onClear = searchViewModel::clear,
+        onOpenPhoto = onOpenPhoto,
+        onBack = onBack,
+    )
+}
+
+/**
  * 设置页路由。
  *
  * 单独一个 ViewModel 而不是复用 HomeViewModel：设置页改完值之后，
@@ -685,6 +738,7 @@ private fun rememberContainer(): AppContainer {
 /** 可保存状态的 key。只是标识，不参与路由匹配（本应用没有深链）。 */
 private const val ROUTE_HOME = "home"
 private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_SEARCH = "search"
 private const val ROUTE_PHOTO_DETAIL = "photo-detail-"
 private const val ROUTE_PHOTO_EDIT = "photo-edit-"
 private const val ROUTE_FILM = "film"

@@ -89,6 +89,9 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    // 搜索（D49）的状态流用 debounce 做输入节流，需要虚拟时间才能测"敲字时不查库"。
+    // 这不是运行时依赖：只在 debugUnitTest 的 classpath 上
+    testImplementation(libs.junit.coroutines)
 }
 
 ksp {

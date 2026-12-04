@@ -7,6 +7,8 @@
 [versions]
 agp = "9.2.0"
 kotlin = "2.3.21"
+# 仅测试用：让 debounce / 虚拟时间可测。1.9.0 是本地缓存里唯一有 jar 的版本（项目离线构建）
+coroutinesTest = "1.10.2"
 ksp = "2.3.12"
 
 # ---- AndroidX 基础 ----
@@ -72,6 +74,8 @@ androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterfa
 
 # 测试
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+
+junit-coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm", version.ref = "coroutinesTest" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -20,12 +20,15 @@ import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoChoice
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.PhotoProfile
+import com.filmto.app.domain.model.PhotoSearch
+import com.filmto.app.domain.model.PhotoSearchHit
 import com.filmto.app.domain.model.filmDisplayName
 import com.filmto.app.domain.repository.PhotoRepository
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -59,6 +62,19 @@ class OfflinePhotoRepository(
         photoRecordDao.observeCards(limit).map { rows -> rows.map { it.toDomain() } }
 
     override fun observeVisibleCount(): Flow<Int> = photoRecordDao.observeVisibleCount()
+
+    /**
+     * 搜索（D49）：先判空、再交给 DAO，最后在内存里做多词收紧。
+     *
+     * 空关键词在这里就短路成空列表，**不发给 DAO**——空串会让 SQL 变成
+     * `LIKE '%%'`，把全库当成命中，界面看起来就是"搜索没生效"。
+     */
+    override fun search(query: String): Flow<List<PhotoSearchHit>> {
+        val term = PhotoSearch.sqlTerm(query)
+        if (term.isEmpty()) return flowOf(emptyList())
+        return photoRecordDao.searchCards(term, SEARCH_LIMIT)
+            .map { rows -> rows.mapNotNull { it.toSearchHit(query) } }
+    }
 
     /**
      * 详情读取。注意 `map` 的返回值是可空的：空行要保留成 null 传上去，
@@ -411,5 +427,13 @@ class OfflinePhotoRepository(
 
     private companion object {
         const val TAG = "OfflinePhotoRepository"
+
+        /**
+         * 搜索结果上限（D49）。
+         *
+         * 搜索页的用途是"找到那一张"，不是浏览全库；而且 `LIKE` 走不了索引，
+         * 结果集越大，主线程之外的这次扫描就越久。200 条足够覆盖"型号搜出一整卷"的场景。
+         */
+        const val SEARCH_LIMIT = 200
     }
 }

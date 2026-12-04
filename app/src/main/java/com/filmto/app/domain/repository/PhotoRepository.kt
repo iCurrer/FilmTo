@@ -7,6 +7,7 @@ import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoChoice
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.PhotoProfile
+import com.filmto.app.domain.model.PhotoSearchHit
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -28,6 +29,18 @@ interface PhotoRepository {
 
     /** 照片总数，与 [observeCards] 的口径一致（只计主版本）。 */
     fun observeVisibleCount(): Flow<Int>
+
+    /**
+     * 按关键词搜索档案（D49）。
+     *
+     * **关键词为空（或只有空白）时返回空列表**，而不是"全库"——调用方据此把
+     * "还没输入"与"搜了但没结果"画成两种完全不同的界面。空关键词返回全库的写法
+     * 会让搜索页一打开就是一片结果，用户以为搜索失效了。
+     *
+     * 返回 [Flow]：搜索期间用户可能导入或编辑照片，结果必须跟着库自己更新，
+     * 否则用户"按关键词找到那张、顺手改名、再搜就查不到刚改完的样子"。
+     */
+    fun search(query: String): Flow<List<PhotoSearchHit>>
 
     /**
      * 单张照片的完整详情。

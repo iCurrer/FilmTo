@@ -54,8 +54,6 @@ class HomeViewModel(
 
     fun onEvent(event: HomeEvent) {
         when (event) {
-            HomeEvent.SearchClick -> notifyPending()
-
             HomeEvent.RetryClick -> {
                 _uiState.value = HomeUiState.Loading
                 retryTrigger.value += 1
@@ -63,8 +61,9 @@ class HomeViewModel(
 
             is HomeEvent.ImportUris -> handleImport(event.uris)
 
-            // 卡片点击与底部 tab 切换都不经过 ViewModel：导航是宿主（FilmtoApp）的职责，
-            // ViewModel 不持有路由知识。D43 起 Dock 由 shell 渲染，切 tab 连这一层都碰不到。
+            // 卡片点击、搜索入口与底部 tab 切换都不经过 ViewModel：导航是宿主（FilmtoApp）的职责，
+            // ViewModel 不持有路由知识。D43 起 Dock 由 shell 渲染，切 tab 连这一层都碰不到；
+            // D49 起搜索也是二级页面，走 onOpenSearch 参数而不是事件。
         }
     }
 
