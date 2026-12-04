@@ -13,7 +13,7 @@
 ## 当前项目状态
 
 - 阶段：**M1 进行中**。
-- **已实现**：`data/local`（13 表 + 7 DAO）· `data/media/PhotoImporter`（副本复制、SHA-256 摘要、EXIF 方向校正的缩略图）· `data/repository` 三个实现（按聚合根各一个文件，D37）· `domain`（模型/接口/七个 UseCase）· `feature/home` 首页六区块（标题区、统计条、**双模式照片墙**、FAB、三入口 Dock、空/错/载入三态）· `feature/detail` 照片详情（四态 + 拍摄/胶卷/文件分组 + 横竖屏两套版式 + **删除档案**）· `feature/edit` 档案编辑（七个字段：五个自由字段 + **所属胶卷 + 帧号**）· `feature/film` 胶卷列表与新建胶卷（D40）· `core/ui/component` 通用状态组件、顶栏、行式表单原子件（D37 / D40）、设置式行与字段图标（D41）、型号选择器与封面资源（D42）· `core/time/CalendarDate` 日历日期时区换算（D39）· Photo Picker 导入链路 · `FilmtoApp.kt` 单槽路由（D21）。
+- **已实现**：`data/local`（13 表 + 7 DAO）· `data/media/PhotoImporter`（副本复制、SHA-256 摘要、EXIF 方向校正的缩略图）· `data/repository` 三个实现（按聚合根各一个文件，D37）· `domain`（模型/接口/七个 UseCase）· `feature/home` 首页五区块（标题区、统计条、**双模式照片墙**、FAB、空/错/载入三态；Dock 已于 D43 上移）· `feature/detail` 照片详情（四态 + 拍摄/胶卷/文件分组 + 横竖屏两套版式 + **删除档案**）· `feature/edit` 档案编辑（七个字段：五个自由字段 + **所属胶卷 + 帧号**）· `feature/film` 胶卷库（一级目的地，带状态筛选）/ 新建胶卷 / 胶卷详情（D40 / D42 / D43）· `core/ui/component` **全局 Dock**（D43）、通用状态组件、顶栏（`onBack` 可空）、状态胶囊、行式表单原子件（D37 / D40）、设置式行与字段图标（D41）、型号选择器与封面资源（D42）· `core/time/CalendarDate` 日历日期时区换算（D39）· Photo Picker 导入链路 · `FilmtoApp.kt` 两级路由 + 全局 Dock 的 shell（D21 / D43）。
 - **照片墙是双模式（D29）：普通模式是两列瀑布流，无界模式是四向无限画布。默认普通。** 普通模式用 `LazyVerticalStaggeredGrid`（整齐、可穷尽、**不旋转**）；无界模式用自定义 `Layout` + `pointerInput`，世界几何全在 `core/ui/layout/InfiniteCollageGeometry.kt`（纯函数 + 28 条单测），单张落位在 `CollageGeometry.kt`（10 条单测）。九条铁律：① **尺寸必须先定旋转后包围盒宽，再反解卡片宽高**——反过来必然在某屏宽下压图；② **倾角 = `hash(photoId, 槽位号)`、画幅取原图比例**——照片没有槽位种子的话，复用后每次出现姿态像素级相同，重复一眼看穿；③ **世界单元是「1 张照片」，绝不能改回「一对」（D32）**——成对结构里两张贴死 3dp、组间松开 12dp，眼睛会把它读成两条竖轨，用户已经因此报过一次「还是两列两列地加」；④ **打散靠单元独立抖动，不靠整列平移**——整列摆动本身就在强化竖轨；⑤ **斜向坡必须以本列循环高为正弦周期**——换固定周期会在循环接缝处断裂几十 dp，拖动到那里画面会「错一下」；⑥ **二分定位之后必须再做精确相交判定**——`top` 落在单元间隙时，二分会返回上一个已经结束的单元，视口边缘会多算一整排（实测多一倍）⑦ **可见实例必须带稳定 key（D33）**——`key(instance.instanceKey)`，key 取「两周期 + 列 + 行」的 Long 位域。没有 key 时 Compose 按索引错位复用，跨格一次就有 20 张卡同时换 model。⑧ **量化必须是独立的派生状态（D33）**——`quantize()` 单独一层 `derivedStateOf`，可见性计算依赖量化后的值。把量化写进可见性函数的 lambda 里等于没量化，每帧都要跑完整计算。⑨ **世界种子与画布偏移由首页的 `rememberWorldCanvasState()` 持有，不能放在画布内部（D33）**——画布在模式分支里，切一次模式就离开组合，放里面会连位置带种子一起丢。
 - **照片不裁切是 D26：别再引入比例吸附或 `ContentScale.Crop`。** 卡片比例由原图反解，图片用 `Fit`。要把画幅"凑整齐"就得裁掉画面，等于把胶片档案的原始信息当噪音。真觉得长条打断节奏，只能收 `MAX_RAW_ASPECT`（有留白代价），不能改 `Crop`。
 - **Dock 是两层 glass（D34）：本体 `GlassStyle.regular`，选中指示器 `GlassStyle.clear`，两者都采样同一个 backdrop。** 四条铁律：① **胶囊位置只有一个来源——浮点索引，且必须在 `graphicsLayer` 的 lambda 里读**，写成 `Modifier.offset` 的参数会变成拖动时每帧 relayout；② **`dragIndex` 与 `Animatable` 不能合并**，共用会每帧互相 cancel，拖动直接卡死不动；③ **`selectable` 不能用在 Dock 入口上**——它在 down 就消费事件，父级拿不到后续移动，拖动就做不出来，改用 `semantics { role = Tab; selected; onClick }`；④ **拖动期间所有入口内容色必须提到 `onSurface`**——clear 胶囊白霜只有 0.62，未选中的 `onSurfaceVariant` 在它上面只有 3.4:1，这是可读性底线不是风格选择。另：D24 曾判「不引 haze-glass」，D34 已反转，**不要再按 D24 的理由把 Dock 改回 blur**；玻璃看着假的第一顺位是关折射（`refractionStrength(0f)`），不是退回 blur。**第⑤条铁律（D35）：`GlassStyle.regular` / `clear` 是完整配方不是基底——`.then{}` 没写到的项全部继承库默认值，而默认里 `edgeOutline` 是 `Black @ 58%`、`edgeShadow` 是 `Black @ 14%`，在 86% 白霜的 Dock 上就是一条黑边框。任何用 glass 的地方都必须显式覆盖这两项（本项目取 `White @ 72%` / `0.9dp` / 顶底强度 0.9 + `edgeShadow(Transparent)`），且两层样式一起改；`compact` 只关 `specularIntensity`，不许动描边。**
@@ -34,6 +34,19 @@
   状态流转要同时有日期字段与前置条件校验（`DATA_MODEL §5`），没做流转就先别放按钮，
   点了没反应比没有按钮更糟；⑥ **`DESIGN_BASELINE §13` 已冻结**：改版式先改文档并记 `DECISIONS`，
   不许在代码里单方面调结构、尺寸或字段来源。
+- **底部导航的层级铁律（D43）**：① **Dock 只由 `FilmtoApp` 的 shell 渲染一个实例**——`isTopLevelRoute`
+  （`home` / `film`）时显示，二级页面（照片详情 / 编辑 / 设置 / 新建胶卷 / 胶卷详情）一律不显示。
+  **任何页面都不许自己再摆一条 Dock**，也不许为了"底栏消失"在页面里画一个仿制条：复制品在白霜、
+  投影、胶囊弹簧、拖动、`liftContrast` 五项上必不一致，而这些正是用户一眼能看穿的东西；
+  ② **一级页面的顶栏不许有返回箭头**——`ScreenTopBar(onBack = null)`。「回首页」是切 tab，不是退栈，
+  画个返回箭头是在骗用户"这里能退回上一级"；③ **`HazeState` 与 `dockInteraction` 由 shell 持有**，
+  一级页面只负责用（`hazeSource` / 写"内容在动"）。各页各造一个的话，Dock 采的是没人写过的 state，
+  玻璃退化成白板；无界画布拖动时的高光收紧（C7-b）也会失效；④ **底栏占用高度只有一处算法**
+  （`rememberDockOccupiedHeight()`）：首页 FAB / Snackbar 让位、胶卷列表底部留白都读它，
+  抄成常量就是在赌「最后一张卡不会被压住」；⑤ **切 tab 不许重建 Dock**——路由切换靠
+  `SaveableStateProvider(key = 路由名)` 保住各自页面的滚动位置，Dock 与 `HazeState` 留在 shell 上，
+  胶囊才能从旧格滑到新格；⑥ **胶卷名只能由 `filmDisplayName` 拼**（参数可空），
+  包括照片卡片与照片详情上的型号标签——别再出现 `"$brand $model"`。
 - **EXIF 不作为拍摄时间（D23）**：Filmto 处理扫描件，扫描仪 EXIF 时间是扫描日期，写进 `shotAt` 会把老照片排到最前面。拍摄时间只能来自胶卷+帧或用户手填。
 - **未实现**（不要假装存在）：胶卷详情页（卷内网格 / 状态流转 / 送洗记录）、记帧与曝光参数、设备库、库存（D14 未定案）、影集、批量删除、更多页、导入进度与取消、相机与档案的关联。已实现的写链路（删除、档案编辑含胶卷帧号、建卷）**都没有自动化测试**（项目无 `androidTest/`，Room DAO 不可单测），**未经真机验证**——只有日期换算与字段校验有纯 JVM 单测。量化帧率基准仍缺：三层 glass 与无界画布的**观感**已由主人在真机手动确认，但**没有帧率数据**，PERF 类论断按「无数据」处理。
 - 首页视觉以 `DESIGN_BASELINE §5 / §10` 为准；`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**（图上标题「胶片档案」已作废，卡片出界已作废）。
