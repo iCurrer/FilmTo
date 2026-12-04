@@ -85,6 +85,7 @@ class AppContainer(context: Context) {
     val database: FilmtoDatabase by lazy { FilmtoDatabase.build(appContext) }
     val mediaRoot: File by lazy { File(appContext.filesDir, "media") }
     val photoImporter: PhotoImporter by lazy { PhotoImporter(appContext, mediaRoot) }
+    val transactionRunner: TransactionRunner by lazy { RoomTransactionRunner(database) }
     val photoRepository: PhotoRepository by lazy { OfflinePhotoRepository(...) }
 
     val observeHomeFeedUseCase: ObserveHomeFeedUseCase by lazy { ... }
@@ -128,6 +129,12 @@ class GalleryViewModel(private val repository: FilmRepository) : ViewModel() {
 | domain | 纯 JVM 单测（`app/src/test/`） | **每个 UseCase 必须至少一个用例**，无 Android 依赖 |
 | data | Fake 实现 + 内存数据库 | 只测映射与异常转换，不测框架本身 |
 | ui | 暂不强制 | 状态渲染逻辑抽成纯函数后单测，优于截图对比 |
+
+**data 层用什么替换框架（D45）**：DAO 都是接口，可直接写内存实现；唯一 fake 不掉的是
+`FilmtoDatabase`（Room 子类），所以事务经 `TransactionRunner` 注入。文件生命周期
+（`ImportFileStore` / `PhotoCommitter`）刻意不依赖 Android，可在真实临时目录上跑。
+`app/src/test` 目前只有 JUnit4，**不引入 Robolectric**——为了一条测试加一整套运行时，
+与本项目「依赖只进版本目录、一次只升一组」的口径冲突，代价高于收益。
 
 禁止为了覆盖率写「调用即通过」的空测试。
 

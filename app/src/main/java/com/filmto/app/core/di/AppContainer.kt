@@ -2,6 +2,8 @@ package com.filmto.app.core.di
 
 import android.content.Context
 import com.filmto.app.data.local.FilmtoDatabase
+import com.filmto.app.data.local.RoomTransactionRunner
+import com.filmto.app.data.local.TransactionRunner
 import com.filmto.app.data.media.PhotoImporter
 import com.filmto.app.data.repository.OfflineCameraRepository
 import com.filmto.app.data.repository.OfflineFilmRollRepository
@@ -62,13 +64,19 @@ class AppContainer(context: Context) {
     /** 导入器：复制副本、算摘要、生成缩略图。只做文件层，不碰数据库。 */
     val photoImporter: PhotoImporter by lazy { PhotoImporter(appContext, mediaRoot) }
 
+    /**
+     * 事务边界（D45）。抽成接口是为了让照片仓储能在纯 JVM 单测里跑——
+     * `FilmtoDatabase` 是 Room 子类，没有真机就构造不出来。
+     */
+    val transactionRunner: TransactionRunner by lazy { RoomTransactionRunner(database) }
+
     val photoRepository: PhotoRepository by lazy {
         OfflinePhotoRepository(
-            database = database,
+            transactions = transactionRunner,
             photoRecordDao = database.photoRecordDao(),
             photoAssetDao = database.photoAssetDao(),
             albumDao = database.albumDao(),
-            importer = photoImporter,
+            stager = photoImporter,
             mediaRoot = mediaRoot,
         )
     }

@@ -1,8 +1,7 @@
 package com.filmto.app.data.repository
 
 import android.util.Log
-import androidx.room.withTransaction
-import com.filmto.app.data.local.FilmtoDatabase
+import com.filmto.app.data.local.TransactionRunner
 import com.filmto.app.data.local.dao.AlbumDao
 import com.filmto.app.data.local.dao.PhotoAssetDao
 import com.filmto.app.data.local.dao.PhotoRecordDao
@@ -10,7 +9,9 @@ import com.filmto.app.data.local.entity.PhotoAssetEntity
 import com.filmto.app.data.local.entity.PhotoRecordEntity
 import com.filmto.app.data.local.model.PhotoCardRow
 import com.filmto.app.data.local.model.PhotoDetailRow
-import com.filmto.app.data.media.PhotoImporter
+import com.filmto.app.data.media.CommittedPhoto
+import com.filmto.app.data.media.PhotoStager
+import com.filmto.app.data.media.StagedPhoto
 import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
@@ -37,13 +38,17 @@ import kotlinx.coroutines.withContext
  *
  * @param mediaRoot 私有媒体目录（`filesDir/media/`）。数据库只存相对路径，
  *   读出时在此拼成绝对路径——换机、换存储目录、备份还原都不需要改数据。
+ * @param transactions 事务边界（D45）。抽成接口是为了让本类能在纯 JVM 单测里跑，
+ *   否则 `FilmtoDatabase` 这个 Room 子类一出现，整条导入链路就一行测试都写不了。
+ * @param stager 导入的文件层契约（D45）。生产实现是 `PhotoImporter`；
+ *   测试只伪造「从 URI 读字节」那一步，提交与丢弃走同一份真实逻辑。
  */
 class OfflinePhotoRepository(
-    private val database: FilmtoDatabase,
+    private val transactions: TransactionRunner,
     private val photoRecordDao: PhotoRecordDao,
     private val photoAssetDao: PhotoAssetDao,
     private val albumDao: AlbumDao,
-    private val importer: PhotoImporter,
+    private val stager: PhotoStager,
     private val mediaRoot: File,
 ) : PhotoRepository {
 
@@ -62,12 +67,26 @@ class OfflinePhotoRepository(
     /**
      * 逐张导入，单张失败不影响其余。
      *
-     * 顺序很重要：**先落文件，再写数据库**。反过来会留下"有记录但没有文件"的坏档，
-     * 那是最难修的一类数据；而"有文件没有记录"只是孤儿文件，可被清理任务回收
-     * （DATA_MODEL §6）。
+     * ## 三段生命周期（D45）
      *
-     * 去重靠 `photo_assets.checksum` 的唯一索引兜底：这里的先查后插存在竞态，
-     * 并发导入同一张图时唯一索引会让后一次插入失败，被计入失败数而不是产生两条记录。
+     * ```
+     * stage()   → 只写 .tmp/ 下的临时原图与临时缩略图，算出 checksum；此时没有正式路径
+     * 判重      → 命中则 discardStaged()，**只删临时文件，绝不碰正式路径**
+     * commit()  → 提升到唯一正式路径（冲突换名、不覆盖），然后才写库
+     * 写库失败  → discardCommitted() 删本次独占的正式文件
+     * ```
+     *
+     * 旧实现缺这三段：`stage()` 在判重之前就把文件搬到按「日期 + 摘要前缀」算出的
+     * 正式路径上，判重命中后 `discard()` 删掉的正是既有档案引用的那个文件，
+     * 结果是「记录还在、原图没了」，而且重新导入会再删一次，无法自愈。
+     * 另一头，写库失败时没人清理本次文件，留下无法回收的孤儿。
+     *
+     * 「先落文件、后写数据库」的顺序本身没变：反过来会留下"有记录没文件"，
+     * 那是比孤儿文件难修得多的一类数据（DATA_MODEL §6）。
+     *
+     * 去重仍靠 `photo_assets.checksum` 的唯一索引兜底。先查后插之间的竞态依然存在，
+     * 但失败方的文件是 `promote` 出来的**唯一**路径（不覆盖任何已有文件），
+     * 所以回滚删它不会伤到别人——这是修复前后在并发场景上的关键差别。
      */
     override suspend fun importPhotos(uris: List<String>): ImportResult = withContext(Dispatchers.IO) {
         var importedCount = 0
@@ -75,31 +94,37 @@ class OfflinePhotoRepository(
         var failedCount = 0
 
         for (uri in uris) {
+            var staged: StagedPhoto? = null
+            var committed: CommittedPhoto? = null
             try {
-                val staged = importer.stage(uri)
+                staged = stager.stage(uri)
                 if (staged == null) {
                     failedCount++
                     continue
                 }
 
                 if (photoAssetDao.findByChecksum(staged.checksum) != null) {
-                    importer.discard(staged)
+                    // 只丢暂存文件。删到这里为止，正式路径一个字都不能碰。
+                    stager.discardStaged(staged)
                     duplicateCount++
                     continue
                 }
 
+                val ready = stager.commit(staged)
+                committed = ready
+
                 val now = System.currentTimeMillis()
-                database.withTransaction {
+                transactions.inTransaction {
                     val assetId = photoAssetDao.insert(
                         PhotoAssetEntity(
                             originalUri = uri,
-                            localPath = staged.relativePath,
-                            thumbnailPath = staged.thumbnailRelativePath,
-                            mimeType = staged.mimeType,
-                            width = staged.width,
-                            height = staged.height,
-                            fileSize = staged.fileSize,
-                            checksum = staged.checksum,
+                            localPath = ready.relativePath,
+                            thumbnailPath = ready.thumbnailRelativePath,
+                            mimeType = ready.mimeType,
+                            width = ready.width,
+                            height = ready.height,
+                            fileSize = ready.fileSize,
+                            checksum = ready.checksum,
                             importedAt = now,
                             createdAt = now,
                             updatedAt = now,
@@ -117,10 +142,13 @@ class OfflinePhotoRepository(
                 }
                 importedCount++
             } catch (cancelled: CancellationException) {
-                // 页面销毁导致的取消不是失败，必须原样抛出，否则会被计成"导入失败"
+                // 页面销毁导致的取消不是失败，必须原样抛出，否则会被计成"导入失败"。
+                // 抛出前先回滚：已提交的文件没有任何记录引用，不删就是孤儿。
+                rollback(staged, committed)
                 throw cancelled
             } catch (error: Exception) {
                 Log.e(TAG, "导入失败：$uri", error)
+                rollback(staged, committed)
                 failedCount++
             }
         }
@@ -130,6 +158,20 @@ class OfflinePhotoRepository(
             duplicateCount = duplicateCount,
             failedCount = failedCount,
         )
+    }
+
+    /**
+     * 回滚本次导入产生的文件。
+     *
+     * 按「走到了哪一步」决定删什么：已提交的删正式文件（路径唯一，必属本次），
+     * 只暂存的删临时文件。**永远不按猜测去删正式路径**——那正是原缺陷的做法。
+     */
+    private suspend fun rollback(staged: StagedPhoto?, committed: CommittedPhoto?) {
+        if (committed != null) {
+            stager.discardCommitted(committed)
+        } else if (staged != null) {
+            stager.discardStaged(staged)
+        }
     }
 
     /**
@@ -191,8 +233,8 @@ class OfflinePhotoRepository(
         val now = System.currentTimeMillis()
 
         // 事务内完成所有记录级改动：任何一步失败都整体回滚，不会出现"档案删了但影集还挂着"
-        val asset = database.withTransaction {
-            val record = photoRecordDao.findById(photoId) ?: return@withTransaction null
+        val asset = transactions.inTransaction {
+            val record = photoRecordDao.findById(photoId) ?: return@inTransaction null
             val target = photoAssetDao.findById(record.assetId)
 
             albumDao.removePhotoFromAllAlbums(photoId)
