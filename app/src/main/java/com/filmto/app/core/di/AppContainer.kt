@@ -11,6 +11,7 @@ import com.filmto.app.domain.repository.CameraRepository
 import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.repository.PhotoRepository
 import com.filmto.app.domain.repository.SettingsRepository
+import com.filmto.app.domain.usecase.DeletePhotoUseCase
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
 import com.filmto.app.domain.usecase.ObserveHomeFeedUseCase
 import com.filmto.app.domain.usecase.ObservePhotoDetailUseCase
@@ -61,6 +62,7 @@ class AppContainer(context: Context) {
             database = database,
             photoRecordDao = database.photoRecordDao(),
             photoAssetDao = database.photoAssetDao(),
+            albumDao = database.albumDao(),
             importer = photoImporter,
             mediaRoot = mediaRoot,
         )
@@ -98,6 +100,10 @@ class AppContainer(context: Context) {
 
     val observePhotoDetailUseCase: ObservePhotoDetailUseCase by lazy {
         ObservePhotoDetailUseCase(photos = photoRepository)
+    }
+
+    val deletePhotoUseCase: DeletePhotoUseCase by lazy {
+        DeletePhotoUseCase(photoRepository = photoRepository)
     }
 
     /** 进程终止时释放长生命周期资源，避免协程泄漏。 */

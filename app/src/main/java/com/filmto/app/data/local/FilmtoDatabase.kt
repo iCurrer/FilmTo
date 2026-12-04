@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import com.filmto.app.data.local.dao.AlbumDao
 import com.filmto.app.data.local.dao.CameraDeviceDao
 import com.filmto.app.data.local.dao.FilmRollDao
 import com.filmto.app.data.local.dao.FilmStockDao
@@ -65,6 +66,8 @@ abstract class FilmtoDatabase : RoomDatabase() {
     abstract fun filmRollDao(): FilmRollDao
 
     abstract fun cameraDeviceDao(): CameraDeviceDao
+
+    abstract fun albumDao(): AlbumDao
 
     companion object {
         private const val DATABASE_NAME = "filmto.db"

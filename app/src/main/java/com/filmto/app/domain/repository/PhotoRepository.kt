@@ -1,5 +1,6 @@
 package com.filmto.app.domain.repository
 
+import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoDetail
@@ -43,4 +44,18 @@ interface PhotoRepository {
      * 实现约定：单张失败不影响其余，最终汇总计数返回；同一文件重复导入按 checksum 跳过。
      */
     suspend fun importPhotos(uris: List<String>): ImportResult
+
+    /**
+     * 删除一条照片档案（PRD F1「删除档案记录与删除原始图片是两个独立动作」）。
+     *
+     * 实现约定：
+     * 1. **记录删除必须成功**，失败时抛异常由上层提示重试；文件清理是尽力而为；
+     * 2. 同步清理影集关联与影集封面引用（本项目不用外键，DB 不会替我们做）；
+     * 3. **不删除帧记录**——帧属于胶卷，照片只是它的一张扫描版本；
+     * 4. 删除的是帧上的主版本时，把同帧最早的一条副版本提为主版本。
+     *
+     * @param deleteOriginalFile 用户是否显式要求删除应用内原始图片副本。
+     *   **默认语义是保留**：档案类产品的承诺是"记录不丢"（DATA_MODEL §6）。
+     */
+    suspend fun deletePhoto(photoId: Long, deleteOriginalFile: Boolean): FileDeletionOutcome
 }

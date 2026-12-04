@@ -4,7 +4,6 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,36 +17,47 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.filmto.app.R
+import com.filmto.app.core.ui.component.LoadingState
+import com.filmto.app.core.ui.component.MessageState
+import com.filmto.app.core.ui.component.ScreenTopBar
 import com.filmto.app.core.ui.theme.FilmtoTheme
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.RollStatus
@@ -68,101 +78,219 @@ import kotlinx.coroutines.withContext
  *
  * 四态齐全：Loading / Content / NotFound / Failed。`NotFound` 单独存在是因为
  * "这条档案被删了"与"读取失败"对用户的动作完全不同——能做的只有返回，重试没有意义。
+ * 删除成功后页面自然从 Content 落到 NotFound，所以不需要额外的「已删除」态。
+ *
+ * @param onDelete 确认删除后的回调，参数表示是否同时删除应用内原始图片副本（D38）。
+ *   删除本身由 ViewModel 执行，本页只负责采集用户意图并展示结果。
+ * @param isDeleting 删除进行中：禁用入口并换成进度圈，避免连点产生第二次删除请求。
  */
 @Composable
 fun PhotoDetailScreen(
     state: PhotoDetailUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onDelete: (deleteOriginalFile: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    isDeleting: Boolean = false,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     // 系统返回键与左上角返回同一个动作：详情页没有"部分退出的子状态"，
     // 也就不需要拦截确认
     BackHandler(onBack = onBack)
 
-    Column(
+    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .background(MaterialTheme.colorScheme.background),
     ) {
-        DetailTopBar(
-            title = (state as? PhotoDetailUiState.Content)?.detail?.title,
-            onBack = onBack,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
+            ScreenTopBar(
+                title = (state as? PhotoDetailUiState.Content)?.detail?.title,
+                onBack = onBack,
+                actions = {
+                    // 只有真有档案时才有东西可删；NotFound / Failed 下不显示删除入口，
+                    // 否则用户会对着一片空白点删除
+                    if (state is PhotoDetailUiState.Content) {
+                        DeleteAction(
+                            isDeleting = isDeleting,
+                            onClick = { showDeleteDialog = true },
+                        )
+                    }
+                },
+            )
+
+            when (state) {
+                PhotoDetailUiState.Loading ->
+                    LoadingState(descriptionRes = R.string.detail_loading_a11y, modifier = Modifier.weight(1f))
+
+                PhotoDetailUiState.NotFound -> MessageState(
+                    titleRes = R.string.detail_missing_title,
+                    descriptionRes = R.string.detail_missing_description,
+                    actionLabelRes = R.string.detail_missing_action,
+                    onAction = onBack,
+                    modifier = Modifier.weight(1f),
+                )
+
+                PhotoDetailUiState.Failed -> MessageState(
+                    titleRes = R.string.detail_error_title,
+                    descriptionRes = R.string.detail_error_description,
+                    actionLabelRes = R.string.detail_error_action,
+                    onAction = onRetry,
+                    modifier = Modifier.weight(1f),
+                )
+
+                is PhotoDetailUiState.Content -> DetailContent(
+                    detail = state.detail,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
         )
+    }
 
-        when (state) {
-            PhotoDetailUiState.Loading -> LoadingContent(modifier = Modifier.weight(1f))
+    if (showDeleteDialog) {
+        DeleteConfirmDialog(
+            onDismiss = { showDeleteDialog = false },
+            onConfirm = { deleteOriginalFile ->
+                // 先关对话框再发起：删除成功时页面会落到 NotFound，
+                // 留一个还开着的对话框盖在"照片已不存在"上会让人以为没删掉
+                showDeleteDialog = false
+                onDelete(deleteOriginalFile)
+            },
+        )
+    }
+}
 
-            PhotoDetailUiState.NotFound -> CenterMessage(
-                titleRes = R.string.detail_missing_title,
-                descriptionRes = R.string.detail_missing_description,
-                actionRes = R.string.detail_missing_action,
-                onAction = onBack,
-                modifier = Modifier.weight(1f),
+/**
+ * 顶栏的删除入口。
+ *
+ * 用 `Outlined.Delete` 而不是实心垃圾桶：与项目「线性优先」的图标语言一致（UI_REVIEW P2-4）。
+ * 删除中把图标换成进度圈并禁用点击——这里不是防抖，是防止**第二次删除请求**落在
+ * 已经不存在记录上，那会走到 NotFound 分支并弹一个看不懂的失败提示。
+ */
+@Composable
+private fun DeleteAction(
+    isDeleting: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = !isDeleting,
+        modifier = Modifier.size(48.dp),
+    ) {
+        if (isDeleting) {
+            val description = stringResource(R.string.detail_delete_in_progress)
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(20.dp)
+                    .semantics { contentDescription = description },
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
-            PhotoDetailUiState.Failed -> CenterMessage(
-                titleRes = R.string.detail_error_title,
-                descriptionRes = R.string.detail_error_description,
-                actionRes = R.string.detail_error_action,
-                onAction = onRetry,
-                modifier = Modifier.weight(1f),
-            )
-
-            is PhotoDetailUiState.Content -> DetailContent(
-                detail = state.detail,
-                modifier = Modifier.weight(1f),
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.Delete,
+                contentDescription = stringResource(R.string.detail_delete),
+                modifier = Modifier.size(24.dp),
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
 }
 
 /**
- * 顶栏：返回 + 照片标题（未填则不占位）。
+ * 删除确认对话框（D38）。
  *
- * 触控区 48dp（M3 `IconButton` 的最小交互尺寸，也是 PRD F1.1 对图标的同一条要求）。
- * 标题用 `titleLarge` 而不是 `headlineMedium`：详情页的视觉主体是照片本身，
- * 标题如果和首页标题同级，会跟照片抢注意力。
+ * 三条设计约束，都来自「不可逆操作」这个前提：
+ *
+ * 1. **必须写明影响范围**，而不是只问"确定删除吗"。用户要能判断"我的胶卷会不会一起没了"，
+ *    否则只能赌一把；
+ * 2. **删除原始文件是独立选项，默认关闭**。默认删文件等于替用户做了一个不可撤销的决定，
+ *    而档案类产品的承诺是"记录不丢"（DATA_MODEL §6）；
+ * 3. **确认按钮用 error 色**，与普通确认区分开——这是整个应用里唯一一个会真的丢数据的按钮。
  */
 @Composable
-private fun DetailTopBar(
-    title: String?,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun DeleteConfirmDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (deleteOriginalFile: Boolean) -> Unit,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .padding(start = 4.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.detail_back),
-                modifier = Modifier.size(24.dp),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+    // 默认不勾：先给"只删档案"这条安全路径
+    var deleteOriginalFile by rememberSaveable { mutableStateOf(false) }
 
-        if (title != null) {
-            Text(
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .weight(1f),
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.detail_delete_dialog_title)) },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(R.string.detail_delete_dialog_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                // 整行可点：Checkbox 本体只有约 20dp，单点小方块低于 48dp 触控要求
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp)
+                        .toggleable(
+                            value = deleteOriginalFile,
+                            role = Role.Checkbox,
+                            onValueChange = { deleteOriginalFile = it },
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = deleteOriginalFile,
+                        // null：点击由父级 toggleable 统一处理，否则一次点击会翻转两次
+                        onCheckedChange = null,
+                    )
+                    Column(modifier = Modifier.padding(start = 8.dp)) {
+                        Text(
+                            text = stringResource(R.string.detail_delete_keep_file),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.detail_delete_keep_file_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(deleteOriginalFile) }) {
+                Text(
+                    text = stringResource(R.string.detail_delete_confirm),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.detail_delete_cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        },
+    )
 }
 
 /**
@@ -414,53 +542,6 @@ private fun MetaRow(item: MetaItem) {
     }
 }
 
-@Composable
-private fun LoadingContent(modifier: Modifier = Modifier) {
-    val description = stringResource(R.string.detail_loading_a11y)
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            modifier = Modifier.semantics { contentDescription = description },
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
-}
-
-@Composable
-private fun CenterMessage(
-    @StringRes titleRes: Int,
-    @StringRes descriptionRes: Int,
-    @StringRes actionRes: Int,
-    onAction: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = stringResource(titleRes),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Text(
-            modifier = Modifier.padding(top = 8.dp),
-            text = stringResource(descriptionRes),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        TextButton(
-            modifier = Modifier.padding(top = 8.dp),
-            onClick = onAction,
-        ) {
-            Text(text = stringResource(actionRes), style = MaterialTheme.typography.labelLarge)
-        }
-    }
-}
-
 /** 间隙常量：分组之间 20dp、组内靠标签与行的 10dp 顶部留白形成节奏（4dp 网格）。 */
 private val SECTION_GAP = 20.dp
 
@@ -536,6 +617,7 @@ private fun PhotoDetailContentPreview() {
             ),
             onBack = {},
             onRetry = {},
+            onDelete = {},
         )
     }
 }
@@ -573,6 +655,7 @@ private fun PhotoDetailBarePreview() {
             ),
             onBack = {},
             onRetry = {},
+            onDelete = {},
         )
     }
 }

@@ -29,6 +29,17 @@ interface PhotoAssetDao {
     @Query("SELECT * FROM photo_assets WHERE checksum = :checksum LIMIT 1")
     suspend fun findByChecksum(checksum: String): PhotoAssetEntity?
 
+    /**
+     * 删除档案前按主键取回资产行（D38）。
+     *
+     * 必须先取再删：文件路径存在资产行里，行删掉之后就再也找不到该删哪些文件了。
+     */
+    @Query("SELECT * FROM photo_assets WHERE id = :id")
+    suspend fun findById(id: Long): PhotoAssetEntity?
+
+    @Query("DELETE FROM photo_assets WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
     @Query("SELECT COUNT(*) FROM photo_assets")
     suspend fun count(): Int
 }
@@ -38,6 +49,38 @@ interface PhotoRecordDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(record: PhotoRecordEntity): Long
+
+    /**
+     * 删除档案时按主键取回原始行（D38）。
+     *
+     * 需要 `frameId` 与 `isPrimaryForFrame` 两个字段来决定删除后是否补位主版本，
+     * 所以不能只取 id 直接删。
+     */
+    @Query("SELECT * FROM photo_records WHERE id = :id")
+    suspend fun findById(id: Long): PhotoRecordEntity?
+
+    @Query("DELETE FROM photo_records WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    /**
+     * 同帧下最早的一条副版本（D38 补位用）。
+     *
+     * 只有一帧挂多张扫描版本时才可能返回非空。取最早的而不是最新的：
+     * 补位是"恢复这一帧的代表图"，先导入的那张通常是用户认定的主体。
+     */
+    @Query(
+        """
+        SELECT * FROM photo_records
+        WHERE frameId = :frameId AND isPrimaryForFrame = 0
+        ORDER BY createdAt ASC
+        LIMIT 1
+        """,
+    )
+    suspend fun findEarliestSecondary(frameId: Long): PhotoRecordEntity?
+
+    /** 把指定记录提为该帧的主版本。调用方负责保证同帧内不会出现两个 true。 */
+    @Query("UPDATE photo_records SET isPrimaryForFrame = 1, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun markPrimary(id: Long, updatedAt: Long)
 
     /**
      * 首页「照片总数」。

@@ -38,7 +38,6 @@
     <string name="home_tab_more">更多</string>
 
     <!-- 照片详情 -->
-    <string name="detail_back">返回</string>
     <string name="detail_image_a11y">照片</string>
     <!-- 文件缺失的降级说明：必须说清"是什么没了"，而不是只留一块灰底 -->
     <string name="detail_image_missing">照片文件不在应用目录中，可能被系统清理，或备份还原时没有包含媒体文件</string>
@@ -74,6 +73,20 @@
     <string name="detail_roll_status_developing">冲洗中</string>
     <string name="detail_roll_status_returned">已归档</string>
 
+    <!-- 删除档案（D38）：默认只删档案，原始图片文件需用户显式勾选 -->
+    <string name="detail_delete">删除</string>
+    <string name="detail_delete_dialog_title">删除这张照片？</string>
+    <!-- 影响范围必须逐条写清：只说"确定删除吗"等于让用户在不知情下做不可逆操作 -->
+    <string name="detail_delete_dialog_message">档案会从照片墙和所属影集中移除，胶卷与设备的记录不受影响。系统相册里的原图不会被改动。</string>
+    <string name="detail_delete_keep_file">同时删除应用内的原始图片副本</string>
+    <string name="detail_delete_keep_file_hint">删除后无法恢复</string>
+    <string name="detail_delete_confirm">删除</string>
+    <string name="detail_delete_cancel">取消</string>
+    <string name="detail_delete_in_progress">正在删除</string>
+    <string name="detail_delete_failed">删除失败，请重试</string>
+    <!-- 档案已删、文件没删：必须说明"还剩什么"，否则用户以为文件也清了 -->
+    <string name="detail_delete_file_failed">档案已删除，但图片文件未能清理，可在文件管理器中手动删除</string>
+
     <!-- 设置 -->
     <string name="settings_title">设置</string>
     <string name="settings_back">返回</string>
@@ -87,5 +100,6 @@
     <string name="settings_unbounded_hint">照片少于 %1$d 张时，无界模式会自动改用普通模式</string>
 
     <!-- 通用 -->
+    <string name="common_back">返回</string>
     <string name="common_feature_pending">该功能将在后续版本接入</string>
 </resources>

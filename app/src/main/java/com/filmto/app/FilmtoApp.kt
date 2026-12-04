@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.filmto.app.core.di.AppContainer
+import com.filmto.app.feature.detail.PhotoDetailEffect
 import com.filmto.app.feature.detail.PhotoDetailScreen
 import com.filmto.app.feature.detail.PhotoDetailViewModel
 import com.filmto.app.feature.home.HomeEffect
@@ -143,13 +144,39 @@ private fun PhotoDetailRoute(
     // 会一直留在 Activity 的 ViewModelStore 里，看过的每张照片都会留下一条 Room 观察（D21）
     val detailViewModel: PhotoDetailViewModel = viewModel(factory = PhotoDetailViewModel.factory(container))
     val detailState by detailViewModel.uiState.collectAsStateWithLifecycle()
+    val isDeleting by detailViewModel.isDeleting.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
 
     LaunchedEffect(photoId) { detailViewModel.open(photoId) }
+
+    // 删除结果是"发生即过去"的事件，走 effect 通道而不是 UiState：
+    // 放进状态会在旋屏重建时重放成"又返回一次"或"又弹一次失败提示"
+    LaunchedEffect(detailViewModel, resources) {
+        detailViewModel.effects.collect { effect ->
+            when (effect) {
+                // 成功：回到首页。照片墙由 Room 的 Flow 自己更新，不需要额外通知
+                PhotoDetailEffect.Deleted -> onBack()
+
+                PhotoDetailEffect.DeleteFailed ->
+                    snackbarHostState.showSnackbar(resources.getString(R.string.detail_delete_failed))
+
+                // 档案已删、文件没删：此时页面已落到「照片已不存在」，
+                // 正好在这里说明还剩一个文件需要手动清理，所以不返回
+                PhotoDetailEffect.FileCleanupFailed ->
+                    snackbarHostState.showSnackbar(resources.getString(R.string.detail_delete_file_failed))
+            }
+        }
+    }
 
     PhotoDetailScreen(
         state = detailState,
         onBack = onBack,
         onRetry = detailViewModel::onRetry,
+        onDelete = detailViewModel::deletePhoto,
+        isDeleting = isDeleting,
+        snackbarHostState = snackbarHostState,
     )
 }
 
