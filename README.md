@@ -2,7 +2,7 @@
 
 面向胶卷摄影爱好者的素材图库管理应用（Android）。
 
-当前阶段：**M1 进行中**。首页六区块（**双模式照片墙**：普通模式两列瀑布流 / 无界模式四向无限画布）、13 张表的 Room 数据层、Photo Picker 导入链路（复制副本 + 缩略图 + SHA-256 去重）、照片详情页、**删除档案（默认保留原图）**、**档案编辑（标题 / 备注 / 拍摄日期 / 冲洗日期 / 拍摄地点五个自由字段）**、**设置页（布局模式）**、**Dock 双层玻璃 + 顶栏渐变玻璃** 已跑通，构建、Lint 与 58 条单测全绿，视觉观感经真机手动确认。尚未实现：胶卷页、更多页、导入进度与取消、**档案的关联字段编辑（胶卷 / 设备 / 帧号）**、影集、批量删除、量化帧率基准（观感已验证，无帧率数据）。
+当前阶段：**M1 已闭合，M2 进行中**。首页六区块（**双模式照片墙**：普通模式两列瀑布流 / 无界模式四向无限画布）、13 张表的 Room 数据层、Photo Picker 导入链路（复制副本 + 缩略图 + SHA-256 去重）、照片详情页、**删除档案（默认保留原图）**、**档案编辑（标题 / 备注 / 拍摄日期 / 冲洗日期 / 拍摄地点 / 所属胶卷 / 帧号七个字段）**、**胶卷列表与新建胶卷（建卷时一次生成整卷的帧）**、**设置页（布局模式）**、**Dock 双层玻璃 + 顶栏渐变玻璃** 已跑通，构建、Lint 与 82 条单测全绿，视觉观感经真机手动确认。尚未实现：胶卷详情页、记帧与曝光参数、设备库、库存、影集、批量删除、更多页、导入进度与取消、量化帧率基准（观感已验证，无帧率数据）。
 
 ---
 
@@ -68,10 +68,11 @@ Filmto/
 │       ├── domain/
 │       │   ├── model/                # 不可变领域模型与枚举（无 Android 依赖）
 │       │   ├── repository/           # 只有接口
-│       │   └── usecase/              # ObserveHomeFeed / ImportPhotos / ObservePhotoDetail / DeletePhoto / UpdatePhotoProfile
+│       │   └── usecase/              # ObserveHomeFeed / ImportPhotos / ObservePhotoDetail / DeletePhoto / UpdatePhotoProfile / CreateFilmRoll / ObserveFilmRolls
 │       ├── feature/home/             # 首页四件套 + component/（卡片、统计条、Dock）
 │       ├── feature/detail/           # 照片详情：四态 + 拍摄/胶卷/文件分组 + 删除
-│       └── feature/edit/             # 档案编辑：五个自由字段 + 日期选择 + 脏值确认
+│       ├── feature/edit/             # 档案编辑：七个字段 + 日期/胶卷/帧号选择 + 脏值确认
+│       └── feature/film/             # 胶卷列表与新建胶卷
 ├── docs/                             # 架构、代码规范、Git 流程、视觉基线
 │   └── reference/                    # 原始策划书与设计稿原件（不是规格）
 ├── gradle/libs.versions.toml          # 唯一的依赖版本来源
