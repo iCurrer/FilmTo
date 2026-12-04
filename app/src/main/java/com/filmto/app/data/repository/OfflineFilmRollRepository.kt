@@ -60,6 +60,11 @@ class OfflineFilmRollRepository(
                     model = row.model,
                     format = row.format,
                     iso = row.iso,
+                    // 与详情页同一套降级规则：未知枚举名退回 UNKNOWN / null，
+                    // 让列表还能画出来，而不是让整条流断掉
+                    filmType = FilmType.entries.firstOrNull { it.name == row.filmType }
+                        ?: FilmType.UNKNOWN,
+                    cover = row.coverKey?.let(::filmCoverOf),
                     nominalFrames = row.nominalFrames,
                     status = RollStatus.entries.firstOrNull { it.name == row.status }
                         ?: RollStatus.NOT_STARTED,

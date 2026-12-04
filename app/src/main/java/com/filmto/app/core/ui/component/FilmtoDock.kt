@@ -1,4 +1,4 @@
-package com.filmto.app.feature.home.component
+package com.filmto.app.core.ui.component
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,15 +50,16 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
 import com.filmto.app.core.ui.glass.rememberDockGlassStyle
 import com.filmto.app.core.ui.glass.rememberSelectionGlassStyle
+import com.filmto.app.core.ui.navigation.AppTab
 import com.filmto.app.core.ui.theme.CardShadowAmbient
 import com.filmto.app.core.ui.theme.CardShadowSpot
 import com.filmto.app.core.ui.theme.GlassEdgeFade
 import com.filmto.app.core.ui.theme.GlassEdgeHighlight
-import com.filmto.app.feature.home.HomeTab
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
@@ -65,11 +69,22 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Dock 高度，同时被首页内容区的底部留白引用，避免两处写不同数值导致遮挡。 */
+/** Dock 高度，同时被一级页面的内容区底部留白引用，避免两处写不同数值导致遮挡。 */
 val DockHeight = 64.dp
 
 /** Dock 距底部安全区的间距（DESIGN_BASELINE §6）。 */
 val DockMargin = 12.dp
+
+/**
+ * Dock 实际占掉的竖向空间 = 本体 + 底部间距 + 系统导航区。
+ *
+ * **这是唯一一处算法**（D43）：一级页面的列表底部留白、首页 FAB 的上浮距离、
+ * Snackbar 的让位都读它。以前这三个值各自在自己页面里算，多一个页面就多抄一遍，
+ * 抄错的表现是「最后一张卡片被 Dock 压住一半」，而且在 360dp 屏上看不出来。
+ */
+@Composable
+fun rememberDockOccupiedHeight(): Dp = DockHeight + DockMargin +
+    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
 /** Dock 内容距左右边缘。同时是选中胶囊的基准左边界，两处必须一致。 */
 private val DockPadding = 6.dp
@@ -126,19 +141,29 @@ private val CapsuleSpring = spring<Float>(
 
 /** Dock 的三个入口（D17）。 */
 private data class DockEntry(
-    val tab: HomeTab,
+    val tab: AppTab,
     @param:DrawableRes val iconRes: Int,
     @param:StringRes val labelRes: Int,
 )
 
 private val dockEntries = listOf(
-    DockEntry(HomeTab.HOME, R.drawable.ic_tab_home, R.string.home_tab_home),
-    DockEntry(HomeTab.FILM, R.drawable.ic_tab_film, R.string.home_tab_film),
-    DockEntry(HomeTab.MORE, R.drawable.ic_tab_more, R.string.home_tab_more),
+    DockEntry(AppTab.HOME, R.drawable.ic_tab_home, R.string.home_tab_home),
+    DockEntry(AppTab.FILM, R.drawable.ic_tab_film, R.string.home_tab_film),
+    DockEntry(AppTab.MORE, R.drawable.ic_tab_more, R.string.home_tab_more),
 )
 
 /**
  * 悬浮 Dock（DESIGN_BASELINE §6，D34 改为折射玻璃 + 可拖动胶囊）。
+ *
+ * ## 它属于整个应用，不属于某一个页面（D43）
+ *
+ * 由 `FilmtoApp` 的 shell 统一渲染：一级目的地（首页 / 胶卷库）共用同一个实例，
+ * 切 tab 时胶囊从旧格滑到新格，Dock 本体不重建——玻璃不会闪一下白。
+ *
+ * **任何页面都不许自己再摆一条 Dock**。以前 FilmtoDock 在 `HomeScreen` 的 Box 里，
+ * 胶卷页要显示它只有两条路：把 `HomeScreen` 的整棵内容树搬过去（等于复制首页），
+ * 或者照着写一条"看起来一样"的（那必然会不一样：白霜、投影、胶囊弹簧、拖动）。
+ * 两条都会被用户一眼看穿。
  *
  * ## 两层材质
  *
@@ -150,6 +175,9 @@ private val dockEntries = listOf(
  * 两者**采样同一个源**（照片层），不是「胶囊采样 Dock」。这是刻意的：clear 的语义就是
  * 「更清楚地看到背后的东西」，如果胶囊采样的是已经白霜化 86% 的 Dock 结果，
  * 它只会是一块更白的小方块，反而不如底层透。
+ *
+ * 所以 `glassBackdrop` 必须是**当前一级页面内容层**注册的那个 `HazeState`
+ * （shell 持有并下发）。给它一个没人 `hazeSource` 过的 state，玻璃会退化成白板。
  *
  * ## 胶囊怎么移动
  *
@@ -178,8 +206,8 @@ private val dockEntries = listOf(
  */
 @Composable
 fun FilmtoDock(
-    selected: HomeTab,
-    onSelect: (HomeTab) -> Unit,
+    selected: AppTab,
+    onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
     glassBackdrop: HazeState? = null,
     interacting: State<Boolean>? = null,

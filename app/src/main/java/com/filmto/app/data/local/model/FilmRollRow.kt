@@ -24,6 +24,10 @@ data class FilmRollRow(
     val model: String,
     val format: String,
     val iso: Int,
+    /** 胶片类型（D43）。枚举名而非序号，转换在 Repository 里做一次。 */
+    val filmType: String,
+    /** 封面标识（D43）。自定义型号为 null，卡片画占位。 */
+    val coverKey: String?,
     /** 已挂到本卷的照片张数（只计主版本与未关联帧的独立照片，与首页口径一致）。 */
     val photoCount: Int,
 )

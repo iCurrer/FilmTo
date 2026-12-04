@@ -5,11 +5,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +22,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,18 +38,17 @@ import com.filmto.app.R
 import com.filmto.app.core.ui.component.LoadingState
 import com.filmto.app.core.ui.component.MessageEmphasis
 import com.filmto.app.core.ui.component.MessageState
+import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
 import com.filmto.app.core.ui.theme.FilmtoTheme
 import com.filmto.app.domain.model.HomeSummary
 import com.filmto.app.domain.model.LayoutMode
 import com.filmto.app.domain.model.PhotoCard
-import com.filmto.app.feature.home.component.InfinitePhotoCanvas
-import com.filmto.app.feature.home.component.DockHeight
-import com.filmto.app.feature.home.component.DockMargin
-import com.filmto.app.feature.home.component.FilmtoDock
 import com.filmto.app.feature.home.component.HomeTopBar
+import com.filmto.app.feature.home.component.InfinitePhotoCanvas
 import com.filmto.app.feature.home.component.StaggeredPhotoGrid
 import com.filmto.app.feature.home.component.rememberStaggeredGridState
 import com.filmto.app.feature.home.component.rememberWorldCanvasState
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
@@ -75,7 +71,12 @@ private const val MAX_IMPORT_ITEMS = 30
  * 不发请求、不做业务判断，因此任意状态都能被 @Preview 直接渲染。
  *
  * **容器边界（D22 / D25 / D27 / D28 / D36）**：倾斜是**每张照片自己的姿态**，挂在卡片自身的
- * `graphicsLayer` 上。FAB、Dock、Snackbar 是 `Box` 里的浮层兄弟节点、一律水平。
+ * `graphicsLayer` 上。FAB 与 Snackbar 是 `Box` 里的浮层兄弟节点、一律水平。
+ *
+ * **Dock 不在这里（D43）**：它由 `FilmtoApp` 的 shell 统一渲染，首页只是**给 Dock 让位**。
+ * 以前它在本文件的 `Box` 里，胶卷页要显示同一条底栏就只能复制一遍——而"看起来一样"
+ * 的复制品必然不一样（白霜、投影、胶囊弹簧）。现在首页交出 Dock，只保留
+ * 「内容底部留白 + FAB 上浮 + Snackbar 让位」这三处依赖它的尺寸。
  *
  * 顶栏（标题区 + 统计条）曾经是照片墙的 `Column` 兄弟，D36 改成了**浮层**：
  * 照片墙铺满整屏、从顶栏底下穿过去，顶栏用渐变玻璃把它糊掉。改回 `Column` 会让
@@ -100,8 +101,11 @@ private const val MAX_IMPORT_ITEMS = 30
  *   [HomeEvent]：ViewModel 不该知道路由，否则它就得持有一个"页面去哪"的知识，
  *   而这个知识只有 `FilmtoApp` 才知道。
  * @param onOpenSettings 打开设置页。同理走参数。
- * @param onOpenFilm 打开胶卷列表（D40）。Dock 第二个入口自此有了落点，
- *   不再是弹一句「后续版本接入」。
+ * @param glassBackdrop Dock 的毛玻璃采样源（D43，由 shell 持有）。
+ *   首页必须把照片墙注册成它的 source（`hazeSource`），否则 Dock 采不到像素，
+ *   会退化成一整块白板而不是玻璃。
+ * @param canvasInteraction 无界画布"正在动"的信号（D43，由 shell 持有）。
+ *   画布一动 Dock 就要收紧模糊，而 Dock 已经不在本页，所以这个标记必须由上层保管。
  */
 @Composable
 fun HomeScreen(
@@ -109,14 +113,16 @@ fun HomeScreen(
     onEvent: (HomeEvent) -> Unit,
     onPhotoClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenFilm: () -> Unit,
     onCreateRoll: () -> Unit,
+    glassBackdrop: HazeState,
+    canvasInteraction: MutableState<Boolean>,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    // 悬浮元素（FAB / Dock / Snackbar）都要避开系统导航区
-    val navigationBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val dockOccupiedHeight = DockHeight + DockMargin + navigationBarInset
+    // 悬浮元素（FAB / Snackbar）都要避开 Dock 与系统导航区。
+    // 这个高度只有一处算法（core 的 rememberDockOccupiedHeight），
+    // 各页自己算的话，多一个页面就多一次"最后一张卡被压住"的机会
+    val dockOccupiedHeight = rememberDockOccupiedHeight()
 
     // 顶栏实测高度（D36）。首帧为 0，由 HomeTopBar 布局后上报。
     //
@@ -126,15 +132,17 @@ fun HomeScreen(
     var topBarHeightPx by remember { mutableIntStateOf(0) }
     val topBarHeight = with(LocalDensity.current) { topBarHeightPx.toDp() }
 
-    // 毛玻璃采样源。必须挂在「会滚到 Dock 底下的内容」上：Dock 采样的是已绘制的像素，
-    // 没有 hazeSource 标记时采样为空，Dock 会退化成一整块白板而不是玻璃。
-    val hazeState = rememberHazeState()
+    // 毛玻璃采样源由 shell 下发（D43）：Dock 已不在本页，它采样的是"当前一级页面
+    // 画出来的像素"。首页的职责是把照片墙注册成 source——没有 hazeSource 标记时
+    // 采样为空，Dock 会退化成一整块白板而不是玻璃。
+    val hazeState = glassBackdrop
 
     // 画布在动的时候标记为 true（D33）。Dock 据此收紧模糊：画布一动，
     // hazeSource 每帧重绘，30dp 模糊就要每帧重算一遍，那是拖动时最稳定的一份 GPU 开销。
+    // 状态由 shell 持有（D43）：Dock 在那一层，本页只负责写。
     // 用 MutableState 而不是 `by`：HomeScreen 自己不读它的值，
     // 所以 Dock 的开关不会连带整页重组（重组会让画布的 modifier 链重建）
-    val canvasInteracting = remember { mutableStateOf(false) }
+    val canvasInteracting = canvasInteraction
     val onCanvasInteraction: (Boolean) -> Unit = remember {
         { active -> canvasInteracting.value = active }
     }
@@ -267,30 +275,6 @@ fun HomeScreen(
             )
         }
 
-        FilmtoDock(
-            selected = HomeTab.HOME,
-            // 导航分流在这一层而不是 ViewModel：Dock 的三个入口里只有「更多」还没落点，
-            // 另外两个的目标页面由宿主（FilmtoApp）决定，ViewModel 不该知道
-            onSelect = { tab ->
-                when (tab) {
-                    HomeTab.FILM -> onOpenFilm()
-                    // 已经在首页，点自己不做任何事；交给 ViewModel 会弹一句
-                    // 「后续版本接入」，那是在撒谎
-                    HomeTab.HOME -> Unit
-                    HomeTab.MORE -> onEvent(HomeEvent.TabSelect(tab))
-                }
-            },
-            glassBackdrop = hazeState,
-            interacting = canvasInteracting,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp)
-                .padding(bottom = DockMargin)
-                // Dock 是浮层，不参与 Column 的 padding 分配：导航区 inset 必须自己吃掉，
-                // 否则系统手势条会压住第三个入口
-                .navigationBarsPadding(),
-        )
-
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -392,8 +376,11 @@ private fun HomeScreenEmptyPreview() {
             onEvent = {},
             onPhotoClick = {},
             onOpenSettings = {},
-            onOpenFilm = {},
             onCreateRoll = {},
+            // 预览里没有 shell 下发，就地造一份：Dock 不在这一页，
+            // 这两个参数只影响"照片墙会不会被采到模糊"
+            glassBackdrop = rememberHazeState(),
+            canvasInteraction = remember { mutableStateOf(false) },
             snackbarHostState = remember { SnackbarHostState() },
         )
     }
@@ -457,8 +444,11 @@ private fun HomeScreenContentPreview() {
             onEvent = {},
             onPhotoClick = {},
             onOpenSettings = {},
-            onOpenFilm = {},
             onCreateRoll = {},
+            // 预览里没有 shell 下发，就地造一份：Dock 不在这一页，
+            // 这两个参数只影响"照片墙会不会被采到模糊"
+            glassBackdrop = rememberHazeState(),
+            canvasInteraction = remember { mutableStateOf(false) },
             snackbarHostState = remember { SnackbarHostState() },
         )
     }

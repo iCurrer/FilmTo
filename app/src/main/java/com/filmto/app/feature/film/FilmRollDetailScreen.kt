@@ -16,10 +16,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -39,7 +37,7 @@ import com.filmto.app.R
 import com.filmto.app.core.ui.component.LoadingState
 import com.filmto.app.core.ui.component.MessageState
 import com.filmto.app.core.ui.component.ScreenTopBar
-import com.filmto.app.core.ui.component.labelRes
+import com.filmto.app.core.ui.component.RollStatusChip
 import com.filmto.app.core.ui.film.drawableResOrNull
 import com.filmto.app.core.ui.film.labelRes
 import com.filmto.app.domain.model.FrameCell
@@ -220,23 +218,8 @@ private fun CoverHeader(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            StatusChip(detail = detail)
+            RollStatusChip(status = detail.status)
         }
-    }
-}
-
-@Composable
-private fun StatusChip(detail: FilmRollDetail) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Text(
-            text = stringResource(detail.status.labelRes()),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-        )
     }
 }
 

@@ -100,6 +100,8 @@ interface FilmRollDao {
                s.model AS model,
                s.format AS format,
                s.iso AS iso,
+               s.filmType AS filmType,
+               s.coverKey AS coverKey,
                (
                    SELECT COUNT(*) FROM photo_records p
                    WHERE p.filmRollId = r.id

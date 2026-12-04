@@ -16,6 +16,7 @@ import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.PhotoProfile
+import com.filmto.app.domain.model.filmDisplayName
 import com.filmto.app.domain.repository.PhotoRepository
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -252,10 +253,10 @@ class OfflinePhotoRepository(
         thumbnailPath = resolve(thumbnailPath),
         width = width,
         height = height,
-        // 品牌可能为空（用户只填型号），只用型号也能显示；两者都空则不显示该行。
-        filmStockLabel = listOfNotNull(filmBrand, filmModel)
-            .takeIf { it.isNotEmpty() }
-            ?.joinToString(separator = " "),
+        // 走 filmDisplayName 而不是自己拼"品牌 + 型号"（D43）：用户手打型号时可能
+        // 把品牌一起写进去（brand=Kodak、model=Kodak Gold 200），直接拼会显示成
+        // "Kodak Kodak Gold 200"。品牌或型号为空时它自己会只留另一半，两者都空给 null。
+        filmStockLabel = filmDisplayName(filmBrand, filmModel),
         shotAt = shotAt,
         locationText = locationText,
         frameNo = frameNo,
@@ -285,10 +286,7 @@ class OfflinePhotoRepository(
         developedAt = developedAt,
         locationText = locationText?.takeIf { it.isNotBlank() },
         frameNo = frameNo,
-        filmStockLabel = listOfNotNull(filmBrand, filmModel)
-            .filter { it.isNotBlank() }
-            .takeIf { it.isNotEmpty() }
-            ?.joinToString(separator = " "),
+        filmStockLabel = filmDisplayName(filmBrand, filmModel),
         filmFormat = filmFormat?.takeIf { it.isNotBlank() },
         filmIso = filmIso?.takeIf { it > 0 },
         rollId = rollId,

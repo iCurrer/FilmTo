@@ -1,19 +1,33 @@
 package com.filmto.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.filmto.app.core.di.AppContainer
+import com.filmto.app.core.ui.component.DockMargin
+import com.filmto.app.core.ui.component.FilmtoDock
+import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
+import com.filmto.app.core.ui.navigation.AppTab
 import com.filmto.app.feature.detail.PhotoDetailEffect
 import com.filmto.app.feature.detail.PhotoDetailScreen
 import com.filmto.app.feature.detail.PhotoDetailViewModel
@@ -36,22 +50,43 @@ import com.filmto.app.feature.home.HomeScreen
 import com.filmto.app.feature.home.HomeViewModel
 import com.filmto.app.feature.settings.SettingsScreen
 import com.filmto.app.feature.settings.SettingsViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.launch
 
 /**
- * 应用根 Composable：负责「取容器 → 取 ViewModel → 收集状态与副作用 → 下发事件」。
+ * 应用根 Composable：负责「取容器 → 取 ViewModel → 收集状态与副作用 → 下发事件」，
+ * 以及**唯一的导航表**（ARCHITECTURE R6）。
  *
- * **路由方式（D21）**：用一个 `rememberSaveable` 的字符串路由 + 一个照片 id，
- * 不引入 navigation-compose。D21 原本约定「等第三个页面出现再引」，
- * 现在设置页出现了，但结论没有变：三个页面全是平级、只有一个可选参数（photoId）、
- * 没有深链也没有多返回栈。引 navigation 要换来一整套 route 字符串约定、
- * 参数序列化和需要学习的状态机，而收益仍然是零。
+ * ## 路由方式（D21 起手工路由，D43 分成两级）
  *
- * 真正该引的时机是「需要深链（通知点开某张照片）或返回栈超过一层」，
- * 到那时本文件就是集中声明路由表的地方（ARCHITECTURE R6）。
+ * 仍然不用 navigation-compose：没有深链、返回栈最多一层、可选参数只有一个 id。
+ * 引它要换来一整套 route 字符串约定、参数序列化和需要学习的状态机，收益仍是零。
  *
- * `saveableStateHolder` 不是可选项：详情页返回后，首页的滚动位置与
- * 无界画布的世界坐标必须还在原位。直接 if/else 切换会让首页离开组合、
+ * D43 起路由分两层，因为「底部 Dock」只属于一级页面：
+ *
+ * | 层 | 路由 | Dock | 返回方式 |
+ * | --- | --- | --- | --- |
+ * | 一级 | `home` · `film` | **有**（shell 渲染） | 点 Dock 切 tab |
+ * | 二级 | `photo-detail` · `photo-edit` · `settings` · `roll-create` · `roll-detail` | 无 | 顶栏返回箭头 / 系统返回 |
+ *
+ * 「胶卷库是 tab 还是详情页」这个问题在 D40 被答成了详情页（全屏 + 返回箭头 + 没有 Dock），
+ * 结果是用户点底栏「胶卷」时底栏整个消失、多出一个"返回首页"的箭头。底栏的语义是
+ * **平级切换**，不是进栈——所以 Dock 被提到这一层，由 shell 在 `isTopLevelRoute` 时渲染，
+ * 一级页面自己不再画导航栏（画了就是第二条，永远长得不一样）。
+ *
+ * ## 为什么 Dock 必须在这里而不是各页各画一条
+ *
+ * 切 tab 时胶囊要**从旧格滑到新格**。各页各画一条的话，新页面第一帧的胶囊已经在
+ * 目标格上，看起来像"跳过去的"；而且玻璃会先白一帧（新实例的 `HazeState` 还没采到像素）。
+ * 同一个实例、跨路由存活，这两个问题一起消失。
+ *
+ * `saveableStateHolder` 不是可选项：二级页面返回后，一级页面的滚动位置与
+ * 无界画布的世界坐标必须还在原位。直接 if/else 切换会让上一页离开组合、
  * 状态被丢弃，用户点开第 30 张照片再返回就被弹回顶部。
+ *
+ * 一级页面的 key 就是路由名（`home` / `film`），所以**切 tab 也不会丢**：
+ * 首页滚到第 40 张、去胶卷库翻两屏、再切回来，照片墙还在第 40 张。
  */
 @Composable
 fun FilmtoApp() {
@@ -64,95 +99,169 @@ fun FilmtoApp() {
     // 否则从首页进去建卷，退回时会落在胶卷列表，用户会以为自己走错了页面
     var rollCreateOrigin by rememberSaveable { mutableStateOf(ROUTE_HOME) }
 
-    when (route) {
-        ROUTE_PHOTO_DETAIL -> stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_DETAIL$openedPhotoId") {
-            PhotoDetailRoute(
-                container = container,
-                photoId = openedPhotoId,
-                onBack = { route = ROUTE_HOME },
-                onEdit = { route = ROUTE_PHOTO_EDIT },
-            )
+    // ---- 全局导航的三件东西（D43）----
+    //
+    // hazeState：Dock 的玻璃采样源。由 shell 持有并发给当前一级页面，
+    //   页面把它挂到会滚到 Dock 底下的内容上（`hazeSource`）。两边必须同一个实例，
+    //   否则 Dock 采的是一个没人写过的 state，玻璃会变成一块白板。
+    val hazeState = rememberHazeState()
+    // dockInteraction：一级页面的内容"正在动"（目前只有首页无界画布会置 true）。
+    //   画布一动就关掉 Dock 的镜面高光与色散——每帧重采样的成本最不划算。
+    val dockInteraction = remember { mutableStateOf(false) }
+    // 切 tab / 返回时复位：用户可能在首页拖动画布时点了 Dock（拖动结束才触发点击，
+    // 但画布可能仍在惯性滑行），不复位的话胶卷库的 Dock 会一直停在紧凑态。
+    LaunchedEffect(route) { dockInteraction.value = false }
+
+    // 「更多」还没有落点。提示归 shell 而不是首页：它现在是一个全局导航动作，
+    // 首页有自己的 SnackbarHost（导入结果），不该兼管别人的反馈
+    val dockSnackbar = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val dockOccupiedHeight = rememberDockOccupiedHeight()
+
+    // 二级页面集合：**不在**这张表里的路由一律当一级首页处理（`when` 的 `else` 分支渲染的就是首页）。
+    // 用排除法而不是"枚举一级"：漏加一个二级路由的表现是"多出一条 Dock"，一眼能看见；
+    // 漏加一个一级路由的表现是"首页没有 Dock"，用户会以为导航坏了。
+    val isSecondaryRoute = route == ROUTE_PHOTO_DETAIL ||
+        route == ROUTE_PHOTO_EDIT ||
+        route == ROUTE_SETTINGS ||
+        route == ROUTE_ROLL_CREATE ||
+        route == ROUTE_ROLL_DETAIL
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (route) {
+            ROUTE_PHOTO_DETAIL -> stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_DETAIL$openedPhotoId") {
+                PhotoDetailRoute(
+                    container = container,
+                    photoId = openedPhotoId,
+                    // 返回首页：照片墙由 Room 的 Flow 自己更新，不需要额外通知
+                    onBack = { route = ROUTE_HOME },
+                    onEdit = { route = ROUTE_PHOTO_EDIT },
+                )
+            }
+
+            // 编辑页的返回目标是详情页，不是首页：用户从详情进来，退出就该回到原处
+            ROUTE_PHOTO_EDIT -> stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_EDIT$openedPhotoId") {
+                PhotoEditRoute(
+                    container = container,
+                    photoId = openedPhotoId,
+                    onBack = { route = ROUTE_PHOTO_DETAIL },
+                )
+            }
+
+            ROUTE_SETTINGS -> stateHolder.SaveableStateProvider(key = ROUTE_SETTINGS) {
+                SettingsRoute(
+                    container = container,
+                    onBack = { route = ROUTE_HOME },
+                )
+            }
+
+            // 一级页面：没有返回箭头，Dock 由下面的 shell 渲染
+            ROUTE_FILM -> stateHolder.SaveableStateProvider(key = ROUTE_FILM) {
+                FilmRollListRoute(
+                    container = container,
+                    onCreateRoll = {
+                        rollCreateOrigin = ROUTE_FILM
+                        route = ROUTE_ROLL_CREATE
+                    },
+                    onOpenRoll = { rollId ->
+                        openedRollId = rollId
+                        route = ROUTE_ROLL_DETAIL
+                    },
+                    glassBackdrop = hazeState,
+                )
+            }
+
+            // 建卷页的返回目标是胶卷列表，不是首页：用户从列表进来，退出就该回到列表
+            ROUTE_ROLL_CREATE -> stateHolder.SaveableStateProvider(key = ROUTE_ROLL_CREATE) {
+                RollCreateRoute(
+                    container = container,
+                    onBack = { route = rollCreateOrigin },
+                    // 创建成功进详情页（D42）：用户刚建完一卷，下一步就是看这卷或往里导照片。
+                    // 退回列表也说得通，但那一屏只多了一张卡片，等于什么都没发生。
+                    onCreated = { rollId ->
+                        openedRollId = rollId
+                        route = ROUTE_ROLL_DETAIL
+                    },
+                )
+            }
+
+            // 详情只能从胶卷列表或建卷页进入，两条路的返回都是胶卷库
+            ROUTE_ROLL_DETAIL -> stateHolder.SaveableStateProvider(key = "$ROUTE_ROLL_DETAIL$openedRollId") {
+                FilmRollDetailRoute(
+                    container = container,
+                    rollId = openedRollId,
+                    onBack = { route = ROUTE_FILM },
+                )
+            }
+
+            else -> stateHolder.SaveableStateProvider(key = ROUTE_HOME) {
+                HomeRoute(
+                    container = container,
+                    onPhotoClick = { clickedId ->
+                        openedPhotoId = clickedId
+                        route = ROUTE_PHOTO_DETAIL
+                    },
+                    onOpenSettings = { route = ROUTE_SETTINGS },
+                    onCreateRoll = {
+                        rollCreateOrigin = ROUTE_HOME
+                        route = ROUTE_ROLL_CREATE
+                    },
+                    glassBackdrop = hazeState,
+                    canvasInteraction = dockInteraction,
+                )
+            }
         }
 
-        // 编辑页的返回目标是详情页，不是首页：用户从详情进来，退出就该回到原处
-        ROUTE_PHOTO_EDIT -> stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_EDIT$openedPhotoId") {
-            PhotoEditRoute(
-                container = container,
-                photoId = openedPhotoId,
-                onBack = { route = ROUTE_PHOTO_DETAIL },
-            )
-        }
-
-        ROUTE_SETTINGS -> stateHolder.SaveableStateProvider(key = ROUTE_SETTINGS) {
-            SettingsRoute(
-                container = container,
-                onBack = { route = ROUTE_HOME },
-            )
-        }
-
-        ROUTE_FILM -> stateHolder.SaveableStateProvider(key = ROUTE_FILM) {
-            FilmRollListRoute(
-                container = container,
-                onBack = { route = ROUTE_HOME },
-                onCreateRoll = {
-                    rollCreateOrigin = ROUTE_FILM
-                    route = ROUTE_ROLL_CREATE
+        // ---- 全局 Dock：只在两级结构里的"一级"渲染 ----
+        if (!isSecondaryRoute) {
+            FilmtoDock(
+                selected = if (route == ROUTE_FILM) AppTab.FILM else AppTab.HOME,
+                onSelect = { tab ->
+                    when (tab) {
+                        AppTab.HOME -> route = ROUTE_HOME
+                        AppTab.FILM -> route = ROUTE_FILM
+                        // 「更多」页还没做。点了没反应会被当成 bug，
+                        // 说清楚"还没做"才是诚实的状态
+                        AppTab.MORE -> scope.launch {
+                            dockSnackbar.showSnackbar(
+                                resources.getString(R.string.common_feature_pending),
+                            )
+                        }
+                    }
                 },
-                onOpenRoll = { rollId ->
-                    openedRollId = rollId
-                    route = ROUTE_ROLL_DETAIL
-                },
+                glassBackdrop = hazeState,
+                interacting = dockInteraction,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = DockMargin)
+                    // Dock 是浮层，不参与内容区的 padding 分配：导航区 inset 必须自己吃掉，
+                    // 否则系统手势条会压住第三个入口
+                    .navigationBarsPadding(),
             )
-        }
 
-        // 建卷页的返回目标是胶卷列表，不是首页：用户从列表进来，退出就该回到列表
-        ROUTE_ROLL_CREATE -> stateHolder.SaveableStateProvider(key = ROUTE_ROLL_CREATE) {
-            RollCreateRoute(
-                container = container,
-                onBack = { route = rollCreateOrigin },
-                // 创建成功进详情页（D42）：用户刚建完一卷，下一步就是看这卷或往里导照片。
-                // 退回列表也说得通，但那一屏只多了一张卡片，等于什么都没发生。
-                onCreated = { rollId ->
-                    openedRollId = rollId
-                    route = ROUTE_ROLL_DETAIL
-                },
-            )
-        }
-
-        // 详情只能从列表或建卷页进入，两条路的返回都是列表
-        ROUTE_ROLL_DETAIL -> stateHolder.SaveableStateProvider(key = "$ROUTE_ROLL_DETAIL$openedRollId") {
-            FilmRollDetailRoute(
-                container = container,
-                rollId = openedRollId,
-                onBack = { route = ROUTE_FILM },
-            )
-        }
-
-        else -> stateHolder.SaveableStateProvider(key = ROUTE_HOME) {
-            HomeRoute(
-                container = container,
-                onPhotoClick = { clickedId ->
-                    openedPhotoId = clickedId
-                    route = ROUTE_PHOTO_DETAIL
-                },
-                onOpenSettings = { route = ROUTE_SETTINGS },
-                onOpenFilm = { route = ROUTE_FILM },
-                onCreateRoll = {
-                    rollCreateOrigin = ROUTE_HOME
-                    route = ROUTE_ROLL_CREATE
-                },
+            // 全局提示贴着 Dock 上沿：这是导航层的反馈，不该跑到 FAB 那一层去
+            SnackbarHost(
+                hostState = dockSnackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = dockOccupiedHeight + 8.dp),
             )
         }
     }
 }
+
 
 @Composable
 private fun HomeRoute(
     container: AppContainer,
     onPhotoClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenFilm: () -> Unit,
     onCreateRoll: () -> Unit,
+    glassBackdrop: HazeState,
+    canvasInteraction: MutableState<Boolean>,
 ) {
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(container))
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
@@ -179,24 +288,32 @@ private fun HomeRoute(
         onEvent = homeViewModel::onEvent,
         onPhotoClick = onPhotoClick,
         onOpenSettings = onOpenSettings,
-        onOpenFilm = onOpenFilm,
         onCreateRoll = onCreateRoll,
+        // Dock 已不在首页（D43）：采样源与"画布在动"都由 shell 持有，这里只转发
+        glassBackdrop = glassBackdrop,
+        canvasInteraction = canvasInteraction,
         snackbarHostState = snackbarHostState,
     )
 }
 
 /**
- * 胶卷列表路由（D40）。
+ * 胶卷库路由（D40 建立，D43 改为一级页面）。
  *
  * 与设置页一样是独立 ViewModel：建卷成功后列表靠 Room 的 Flow 自己刷新，
  * 两个页面之间不需要任何"通知刷新"的回调。
+ *
+ * 没有 `onBack`：它是 tab，不是进栈。D43 之前这里传的是"回首页"，
+ * 于是顶栏画了一个返回箭头——点它等于切 tab，语义是错的。
+ *
+ * ViewModel 挂在 Activity 的 `ViewModelStore` 上，所以进详情再返回时，
+ * 用户选中的筛选桶（`selectFilter`）还在原处，不需要 saveable。
  */
 @Composable
 private fun FilmRollListRoute(
     container: AppContainer,
-    onBack: () -> Unit,
     onCreateRoll: () -> Unit,
     onOpenRoll: (Long) -> Unit,
+    glassBackdrop: HazeState,
 ) {
     val listViewModel: FilmRollListViewModel = viewModel(
         factory = FilmRollListViewModel.factory(container),
@@ -205,10 +322,11 @@ private fun FilmRollListRoute(
 
     FilmRollListScreen(
         state = listState,
-        onBack = onBack,
         onCreateClick = onCreateRoll,
         onOpenRoll = onOpenRoll,
         onRetry = listViewModel::retry,
+        onFilterSelect = listViewModel::selectFilter,
+        glassBackdrop = glassBackdrop,
     )
 }
 

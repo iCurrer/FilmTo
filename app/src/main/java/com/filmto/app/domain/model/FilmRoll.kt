@@ -13,6 +13,13 @@ data class FilmRollSummary(
     val model: String,
     val format: String,
     val iso: Int,
+    /**
+     * 胶片类型（D43）。列表卡片要显示它——只有「Kodak Gold 200 / ISO 200」时，
+     * 用户分不清这是彩负还是黑白，而这正是他找某一卷时最先想到的线索。
+     */
+    val filmType: FilmType,
+    /** 型号封面（D43）。null 表示这一卷的型号没有封面（用户自定义型号），卡片画占位。 */
+    val cover: FilmCover?,
     /** 本卷实际可拍张数，可能被用户改写（自己分装不足 36 张）。 */
     val nominalFrames: Int,
     val status: RollStatus,
@@ -23,9 +30,15 @@ data class FilmRollSummary(
     val photoCount: Int,
 ) {
 
-    /** 形如 `Kodak Portra 400`。品牌已含在型号名里时（"Kodak" + "Kodak 200"）会出现重复。 */
+    /**
+     * 形如 `Kodak Gold 200`（D43）。
+     *
+     * 走 [filmDisplayName] 而不是自己拼 `"$brand $model"`：用户手打型号时经常把品牌
+     * 一起写进去（brand=Kodak、model=Kodak Gold 200），自己拼会得到
+     * `Kodak Kodak Gold 200`。这条规则只能有一份实现。
+     */
     val displayName: String
-        get() = if (model.startsWith(brand, ignoreCase = true)) model else "$brand $model"
+        get() = filmDisplayName(brand, model) ?: model
 }
 
 /**

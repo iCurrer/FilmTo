@@ -1,17 +1,19 @@
 package com.filmto.app.domain.model
 
 /**
- * 胶卷名字的拼法。**三处必须同源**：列表卡片（`FilmRollSummary`）、建卷页预览、
- * 型号选择器 —— 三处各写一份的结果是"选的时候叫 Kodak Gold 200，选完变成 Kodak Kodak Gold 200"。
+ * 胶卷名字的拼法。**全应用唯一一处**（D43）：胶卷列表卡片、胶卷详情、型号选择器、
+ * 建卷页预览、照片卡片上的型号标签、照片详情 —— 任何要显示"品牌 + 型号"的地方
+ * 都必须调它。各写一份的结果是"选的时候叫 Kodak Gold 200，别处变成 Kodak Kodak Gold 200"。
  *
  * 规则只有一条：**型号名已经以品牌开头时不重复拼**。用户手打型号时经常写
  * "Kodak Gold 200"（连带品牌），而品牌栏里也有 "Kodak"，直接拼就是双份。
  *
- * 返回 null 表示两个字段都空 —— 由调用方决定画占位还是画空。
+ * 参数可空：数据库里品牌与型号都可能为空（补档的老照片），传进来的是 `String?`。
+ * 返回 null 表示两个字段都空 —— 由调用方决定画占位还是整行不画。
  */
-fun filmDisplayName(brand: String, model: String): String? {
-    val brandText = brand.trim()
-    val modelText = model.trim()
+fun filmDisplayName(brand: String?, model: String?): String? {
+    val brandText = brand?.trim().orEmpty()
+    val modelText = model?.trim().orEmpty()
     return when {
         modelText.isEmpty() -> brandText.ifEmpty { null }
         brandText.isEmpty() -> modelText

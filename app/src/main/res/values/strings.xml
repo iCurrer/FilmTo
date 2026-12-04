@@ -148,6 +148,14 @@
     <!-- 形如「12 张 / 36 帧」：左边是已导入，右边是这一卷总共可拍 -->
     <string name="film_card_progress">%1$d 张 / %2$d 帧</string>
     <string name="film_card_no_date">未记装卷日期</string>
+    <!-- 状态筛选条（D43）：三个桶 + 数量 -->
+    <string name="film_filter_all">全部</string>
+    <string name="film_filter_shooting">拍摄中</string>
+    <string name="film_filter_developed">已冲洗</string>
+    <!-- 形如「全部 12」：数字是这一桶的卷数，不是当前列表条数 -->
+    <string name="film_filter_with_count">%1$s %2$d</string>
+    <string name="film_filter_empty_title">这一栏里还没有胶卷</string>
+    <string name="film_filter_empty_action">看全部</string>
 
     <!-- 新建胶卷（D40） -->
     <string name="roll_create_title">新建胶卷</string>
