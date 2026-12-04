@@ -148,9 +148,10 @@
     <!-- 形如「12 张 / 36 帧」：左边是已导入，右边是这一卷总共可拍 -->
     <string name="film_card_progress">%1$d 张 / %2$d 帧</string>
     <string name="film_card_no_date">未记装卷日期</string>
-    <!-- 状态筛选条（D43）：三个桶 + 数量 -->
+    <!-- 状态筛选条（D43）：四个桶 + 数量（「冲洗中」由 D47 补上） -->
     <string name="film_filter_all">全部</string>
     <string name="film_filter_shooting">拍摄中</string>
+    <string name="film_filter_developing">冲洗中</string>
     <string name="film_filter_developed">已冲洗</string>
     <!-- 形如「全部 12」：数字是这一桶的卷数，不是当前列表条数 -->
     <string name="film_filter_with_count">%1$s %2$d</string>
@@ -263,6 +264,29 @@
     <string name="roll_frame_attach_occupied">这一帧刚有照片了，换一格试试</string>
     <string name="roll_frame_attach_photo_missing">这张照片已经不在了</string>
     <string name="roll_frame_attach_failed">关联失败，请再试一次</string>
+
+    <!-- 状态流转（D47）：按钮文案用动词，不用状态名 -->
+    <string name="roll_advance_start">开始拍摄</string>
+    <string name="roll_advance_finish">拍完了</string>
+    <string name="roll_advance_send">送去冲洗</string>
+    <string name="roll_advance_return">取回成片</string>
+    <string name="roll_advance_irreversible">状态只能向前流转，确认后无法撤回</string>
+    <string name="roll_advance_confirm_title">确认「%1$s」？</string>
+    <string name="roll_advance_confirm_body">状态只能向前流转，这一步没有撤销。</string>
+    <string name="roll_advance_confirm">确认</string>
+    <!-- 形如「已更新为「冲洗中」」：%1$s 是目标状态的显示名 -->
+    <string name="roll_advance_done">已更新为「%1$s」</string>
+    <string name="roll_advance_missing">这一卷已经不在了</string>
+    <string name="roll_advance_changed">状态刚刚被改过，看一眼现在的状态再操作</string>
+    <string name="roll_advance_failed">更新失败，请再试一次</string>
+    <string name="roll_advance_reject_returned">这一卷已经归档了，没有下一步</string>
+    <string name="roll_advance_reject_date_required">先选一个日期</string>
+    <string name="roll_advance_reject_future">日期不能晚于今天</string>
+    <string name="roll_advance_reject_before_loaded">日期不能早于装卷日期</string>
+    <string name="roll_advance_reject_before_sent">取回日期不能早于送洗日期</string>
+    <!-- 详情页元信息：两条只在有值时才画 -->
+    <string name="roll_field_sent_at">送洗日期</string>
+    <string name="roll_field_returned_at">取回日期</string>
 
     <!-- 首页快捷菜单 -->
     <string name="home_quick_import">导入照片</string>

@@ -1,10 +1,10 @@
 package com.filmto.app.domain.model
 
 /**
- * 胶卷列表顶部的状态筛选（D43）。
+ * 胶卷列表顶部的状态筛选（D43，D47 增至四个桶）。
  *
- * 三个桶而不是五个：`RollStatus` 的五态描述的是**一卷走到哪一步**，
- * 而用户在列表页只问两件事——「还没洗的」和「洗回来的」。
+ * 四个桶而不是五个：`RollStatus` 的五态描述的是**一卷走到哪一步**，
+ * 而用户在列表页只问三件事——「还没洗的」「在冲洗店的」「洗回来的」。
  * 把「未开始 / 拍摄中 / 已拍完」分成三个 tab，用户得点三次才能看完同一批卷。
  *
  * ## 桶的归属
@@ -13,13 +13,13 @@ package com.filmto.app.domain.model
  * | --- | --- | --- |
  * | [ALL] | 全部 | — |
  * | [SHOOTING] | `NOT_STARTED` / `SHOOTING` / `SHOT` | **还在手上**：没装卷、正在拍、拍完还没送洗 |
- * | [DEVELOPED] | `RETURNED` | 冲洗完成、已回到手边 |
+ * | [DEVELOPING] | `DEVELOPING` | **不在手上**：已经交给冲印店，等取回 |
+ * | [DEVELOPED] | `RETURNED` | 冲洗完成、已回到手边并归档 |
  *
- * **`DEVELOPING`（冲洗中）不属于任何一个桶**，只出现在 [ALL] 里。这不是漏了：
- * 「在冲洗店」既不是拍摄中也不是已冲洗，硬塞进任一边都是错的。当前版本没有任何
- * 写链路能产出这个状态（`FilmRollDetailScreen` 不挂送洗按钮，见 DESIGN_BASELINE §13.5），
- * 所以用户不可能遇到它落进"两栏都找不到"的处境。真做状态流转时，
- * 这里要加第四个桶「冲洗中」——`RollListFilterTest` 已经把这个缺口钉在注释里。
+ * **`DEVELOPING` 必须有独立的桶**（D47）：它既不是「还在手上」也不是「已冲洗」，
+ * 塞进任一边都会让用户算错「我手上还有几卷」。D43 时它无处可去，是因为当时
+ * 没有任何写链路能产出这个状态；现在详情页能送洗了，不补这一桶就会造出
+ * 「点进「拍摄中」找不到、点进「已冲洗」也找不到」的卷——那看起来就是丢卷。
  *
  * 筛选是纯函数（[filmRollsMatching] / [countFilmRolls]），单测直接覆盖，
  * 不经过 Room、不经过 Compose。
@@ -27,18 +27,20 @@ package com.filmto.app.domain.model
 enum class RollListFilter {
     ALL,
     SHOOTING,
+    DEVELOPING,
     DEVELOPED,
 }
 
 /**
- * 三个桶各自的卷数，用来画「全部 12 / 拍摄中 3 / 已冲洗 9」。
+ * 四个桶各自的卷数，用来画「全部 12 / 拍摄中 3 / 冲洗中 1 / 已冲洗 8」。
  *
- * 一次算完三个数而不是每次筛选各算一遍：筛选条要同时显示三个数字，
- * 而它们在同一个数据流上，分开算就是三次全表遍历。
+ * 一次算完所有桶而不是每次筛选各算一遍：筛选条要同时显示几个数字，
+ * 而它们在同一个数据流上，分开算就是多次全表遍历。
  */
 data class RollCounts(
     val all: Int,
     val shooting: Int,
+    val developing: Int,
     val developed: Int,
 )
 
@@ -46,6 +48,7 @@ data class RollCounts(
 fun FilmRollSummary.belongsTo(filter: RollListFilter): Boolean = when (filter) {
     RollListFilter.ALL -> true
     RollListFilter.SHOOTING -> status in notDevelopedStatuses
+    RollListFilter.DEVELOPING -> status == RollStatus.DEVELOPING
     RollListFilter.DEVELOPED -> status == RollStatus.RETURNED
 }
 
@@ -60,14 +63,26 @@ fun filmRollsMatching(
     filter: RollListFilter,
 ): List<FilmRollSummary> = if (filter == RollListFilter.ALL) rolls else rolls.filter { it.belongsTo(filter) }
 
-/** 三个桶的卷数。`shooting + developed` 未必等于 `all`，理由见 [RollListFilter]。 */
+/**
+ * 四个桶的卷数。
+ *
+ * 不动点：`shooting + developing + developed == all`。这条现在是**恒等式**
+ * （五态被四个桶完整覆盖），可以直接当断言用；D43 时代它不成立，
+ * 因为 `DEVELOPING` 不属于任何桶。
+ */
 fun countFilmRolls(rolls: List<FilmRollSummary>): RollCounts = RollCounts(
     all = rolls.size,
     shooting = rolls.count { it.belongsTo(RollListFilter.SHOOTING) },
+    developing = rolls.count { it.belongsTo(RollListFilter.DEVELOPING) },
     developed = rolls.count { it.belongsTo(RollListFilter.DEVELOPED) },
 )
 
-/** 「还在手上」的三种状态。取 `Set` 而不是写三次 `||`：新增状态时只需在这里判断归属。 */
+/**
+ * 「还在手上」的三种状态。取 `Set` 而不是写三次 `||`：新增状态时只需在这里判断归属。
+ *
+ * `DEVELOPING` **不在这里**：卷已交给冲印店，用户手上没有它。
+ * 把它算进「拍摄中」会让「还剩几卷能拍」这个数字虚高。
+ */
 private val notDevelopedStatuses: Set<RollStatus> = setOf(
     RollStatus.NOT_STARTED,
     RollStatus.SHOOTING,

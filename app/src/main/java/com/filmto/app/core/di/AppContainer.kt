@@ -85,7 +85,9 @@ class AppContainer(context: Context) {
 
     val filmRollRepository: FilmRollRepository by lazy {
         OfflineFilmRollRepository(
-            database = database,
+            // 状态流转（D47）要求「读当前状态 → 判定 → 写入」在同一个事务里：
+            // 与照片仓储共用同一个事务边界实现
+            transactions = transactionRunner,
             filmRollDao = database.filmRollDao(),
             filmStockDao = database.filmStockDao(),
             frameRecordDao = database.frameRecordDao(),

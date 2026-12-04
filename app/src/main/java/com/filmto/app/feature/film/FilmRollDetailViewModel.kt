@@ -9,6 +9,10 @@ import com.filmto.app.core.di.AppContainer
 import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.domain.model.PhotoChoice
+import com.filmto.app.domain.model.RollAdvanceResult
+import com.filmto.app.domain.model.RollTransition
+import com.filmto.app.domain.model.nextTransition
+import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.usecase.AttachPhotoToFrameUseCase
 import com.filmto.app.domain.usecase.ObserveFilmRollDetailUseCase
 import com.filmto.app.domain.usecase.ObserveUnassignedPhotosUseCase
@@ -20,6 +24,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -85,6 +90,15 @@ class FilmRollDetailViewModel(
     private val observeDetail: ObserveFilmRollDetailUseCase,
     private val observeUnassignedPhotos: ObserveUnassignedPhotosUseCase,
     private val attachPhotoToFrame: AttachPhotoToFrameUseCase,
+    /**
+     * 状态流转的写入口（D47）。
+     *
+     * **这里直接用仓储而不是包一层 UseCase**：`ARCHITECTURE §3.2` 明确
+     * 「简单转发不要建 UseCase」。流转的规则判定（下一步是谁、要不要日期、
+     * 日期能不能是未来）已经在 domain 的纯函数 `planRollAdvance` 里，
+     * 这里再套一个只做转发的类，除了多一个文件没有任何收益。
+     */
+    private val rolls: FilmRollRepository,
 ) : ViewModel() {
 
     private val rollId = MutableStateFlow<Long?>(null)
@@ -142,6 +156,25 @@ class FilmRollDetailViewModel(
     val effects: SharedFlow<FrameAttachResult> = _effects.asSharedFlow()
 
     /**
+     * 待确认的状态流转（D47）。null 表示没有弹窗。
+     *
+     * 存 `RollTransition` 而不是「目标状态」：目标由状态机算，界面只负责
+     * 「问用户同不同意走这一步」，包括要不要让他选一个日期（[RollTransition.needsDate]）。
+     */
+    private val _advanceDialog = MutableStateFlow<RollTransition?>(null)
+    val advanceDialog: StateFlow<RollTransition?> = _advanceDialog.asStateFlow()
+
+    /**
+     * 流转结果同样走副作用（同挂帧）：放进 UiState 会在旋屏后重放成
+     * 「又把状态改了一次」或「又提示一次已归档」。
+     */
+    private val _advanceEffects = MutableSharedFlow<RollAdvanceResult>(extraBufferCapacity = 1)
+    val advanceEffects: SharedFlow<RollAdvanceResult> = _advanceEffects.asSharedFlow()
+
+    /** 防重复提交。连点两下时第二次会命中乐观锁并弹「状态刚变了」，而用户没做错任何事。 */
+    private val advancing = AtomicBoolean(false)
+
+    /**
      * 防重复点击。用户连点两下缩略图时，第二次请求会在第一次写入之后到达，
      * 于是必然返回 `FrameOccupied` 并弹一句"这一帧已经有照片了"——
      * 而用户压根没做错什么。用原子标志在入口挡掉，不靠结果去纠错。
@@ -153,6 +186,8 @@ class FilmRollDetailViewModel(
         // 换卷必须关掉上一次的选择器（同 D39 铁律③「open 与 leave 必须配对」）：
         // 面板里的帧号属于上一卷，留着它会让下一卷出现"关联到不存在的一帧"
         pickerFrameNo.value = null
+        // 流转确认框同理：留着它会让「确认送洗」落到刚打开的下一卷上
+        _advanceDialog.value = null
     }
 
     fun openPicker(frameNo: Int) {
@@ -186,6 +221,57 @@ class FilmRollDetailViewModel(
         }
     }
 
+    /**
+     * 请求推进到状态机的下一步（D47）。
+     *
+     * 状态从 [uiState] 里读而不是由界面传：界面上的按钮是根据它自己那一帧
+     * 的 `detail.status` 画的，而用户可能在这一帧之后切到别的应用、
+     * 在别处改了这一卷。以 ViewModel 持有的最新值为准，过期的快照最多
+     * 让请求落到乐观锁上（得到一个诚实的 `StatusChanged`），而不是写错。
+     *
+     * 终态（`RETURNED`）返回 null，不弹任何东西——这一态本来就不画按钮。
+     */
+    fun requestAdvance() {
+        val detail = (uiState.value as? FilmRollDetailUiState.Content)?.detail ?: return
+        _advanceDialog.value = detail.status.nextTransition()
+    }
+
+    fun dismissAdvance() {
+        _advanceDialog.value = null
+    }
+
+    /**
+     * 确认流转。
+     *
+     * @param date 需要日期的一步由界面从日历里选；前两步传 null。
+     *   需要日期却没拿到时不提交，也不关弹窗——让用户补选，而不是把 null
+     *   递下去换回一句「请先选日期」。
+     */
+    fun confirmAdvance(date: Long?) {
+        val transition = _advanceDialog.value ?: return
+        if (transition.needsDate && date == null) return
+        val id = rollId.value ?: return
+
+        // 先关弹窗再提交：结果无论如何都会以 Snackbar 出现，
+        // 而弹窗留在屏幕上会让用户以为没点成功、再点一次
+        _advanceDialog.value = null
+
+        if (!advancing.compareAndSet(false, true)) return
+
+        viewModelScope.launch {
+            try {
+                // 不需要日期的一步不把界面上的值传下去：写进哪个日期列都是错的
+                val result = rolls.advanceStatus(
+                    rollId = id,
+                    date = if (transition.needsDate) date else null,
+                )
+                _advanceEffects.emit(result)
+            } finally {
+                advancing.set(false)
+            }
+        }
+    }
+
     companion object {
         private const val STOP_TIMEOUT_MILLIS = 5_000L
 
@@ -195,6 +281,7 @@ class FilmRollDetailViewModel(
                     observeDetail = container.observeFilmRollDetailUseCase,
                     observeUnassignedPhotos = container.observeUnassignedPhotosUseCase,
                     attachPhotoToFrame = container.attachPhotoToFrameUseCase,
+                    rolls = container.filmRollRepository,
                 )
             }
         }

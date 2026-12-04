@@ -118,6 +118,50 @@ interface FilmRollDao {
     suspend fun findById(id: Long): FilmRollEntity?
 
     /**
+     * 状态流转写入（D47）：**单条 UPDATE + 乐观锁**。
+     *
+     * ## `AND status = :from` 是这条语句的重点
+     *
+     * 读当前状态与写入之间没有任何锁。界面上的「送洗」按钮是点击那一刻的快照，
+     * 而同一个卷可能同时开在两个入口（详情页 + 将来的列表长按菜单），
+     * 或者用户连点两下。少了这个条件，两次请求会各自把卷往前推一格：
+     * 「已拍完」被推成「已归档」，中间那一步没人做过，日期也对不上。
+     *
+     * 条件不命中时受影响行数为 0，调用方据此报 `StatusChanged` 并**不重试**。
+     *
+     * ## 日期列用 `COALESCE(:值, 原值)`
+     *
+     * 流转只写日期、从不清空。传 null 表示「这一列不动」，这样
+     * 「进入已归档时 `developedAt` 原本已有值」不会被覆盖成取回日（同 D42 的
+     * `fillPresentation`）。**不要改成直接赋值**——那会把用户建的补录卷
+     * 已有的冲洗日期改掉。
+     *
+     * @return 受影响行数。0 = 卷不存在，或状态已被别人改过。
+     */
+    @Query(
+        """
+        UPDATE film_rolls
+        SET status = :to,
+            sentAt = COALESCE(:sentAt, sentAt),
+            developedAt = COALESCE(:developedAt, developedAt),
+            returnedAt = COALESCE(:returnedAt, returnedAt),
+            completedAt = COALESCE(:completedAt, completedAt),
+            updatedAt = :now
+        WHERE id = :id AND status = :from
+        """,
+    )
+    suspend fun updateStatus(
+        id: Long,
+        from: String,
+        to: String,
+        sentAt: Long?,
+        developedAt: Long?,
+        returnedAt: Long?,
+        completedAt: Long?,
+        now: Long,
+    ): Int
+
+    /**
      * 单卷详情（D42）。
      *
      * 与 [observeSummaries] 同源但列更宽：详情页要胶片类型、封面标识、相机名、冲洗日期。

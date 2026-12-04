@@ -26,9 +26,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.filmto.app.core.di.AppContainer
 import com.filmto.app.core.ui.component.DockMargin
 import com.filmto.app.core.ui.component.FilmtoDock
+import com.filmto.app.core.ui.component.labelRes
+import com.filmto.app.core.ui.component.rejectMessageRes
 import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
 import com.filmto.app.core.ui.navigation.AppTab
 import com.filmto.app.domain.model.FrameAttachResult
+import com.filmto.app.domain.model.RollAdvanceResult
 import com.filmto.app.feature.detail.PhotoDetailEffect
 import com.filmto.app.feature.detail.PhotoDetailScreen
 import com.filmto.app.feature.detail.PhotoDetailViewModel
@@ -443,6 +446,7 @@ private fun FilmRollDetailRoute(
     LaunchedEffect(rollId) { detailViewModel.open(rollId) }
     val state by detailViewModel.uiState.collectAsStateWithLifecycle()
     val picker by detailViewModel.picker.collectAsStateWithLifecycle()
+    val advanceDialog by detailViewModel.advanceDialog.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
 
@@ -471,6 +475,33 @@ private fun FilmRollDetailRoute(
         }
     }
 
+    // 状态流转的结果（D47）：成功要报「变成了哪一步」，失败要说清是日期不对
+    // 还是状态刚被别人改过——后者不是错误，是"再看一眼"。
+    LaunchedEffect(detailViewModel) {
+        detailViewModel.advanceEffects.collect { result ->
+            snackbarHostState.showSnackbar(
+                when (result) {
+                    is RollAdvanceResult.Advanced -> resources.getString(
+                        R.string.roll_advance_done,
+                        resources.getString(result.to.labelRes()),
+                    )
+
+                    RollAdvanceResult.RollMissing ->
+                        resources.getString(R.string.roll_advance_missing)
+
+                    RollAdvanceResult.StatusChanged ->
+                        resources.getString(R.string.roll_advance_changed)
+
+                    is RollAdvanceResult.Rejected ->
+                        resources.getString(result.reason.rejectMessageRes())
+
+                    RollAdvanceResult.Failed ->
+                        resources.getString(R.string.roll_advance_failed)
+                },
+            )
+        }
+    }
+
     FilmRollDetailScreen(
         state = state,
         onBack = onBack,
@@ -479,6 +510,10 @@ private fun FilmRollDetailRoute(
         onOpenPhoto = onOpenPhoto,
         onDismissPicker = detailViewModel::closePicker,
         onPickPhoto = detailViewModel::attach,
+        advanceDialog = advanceDialog,
+        onRequestAdvance = detailViewModel::requestAdvance,
+        onDismissAdvance = detailViewModel::dismissAdvance,
+        onConfirmAdvance = detailViewModel::confirmAdvance,
         snackbarHostState = snackbarHostState,
     )
 }

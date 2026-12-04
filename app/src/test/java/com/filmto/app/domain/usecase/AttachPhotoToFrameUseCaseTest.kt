@@ -13,6 +13,7 @@ import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.PhotoProfile
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollPersistResult
+import com.filmto.app.domain.model.RollAdvanceResult
 import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.repository.PhotoRepository
 import kotlinx.coroutines.flow.Flow
@@ -152,5 +153,9 @@ class AttachPhotoToFrameUseCaseTest {
             } else {
                 null
             }
+
+        /** 状态流转（D47）不在这几个用例的范围内；被调到就说明测试假设变了。 */
+        override suspend fun advanceStatus(rollId: Long, date: Long?): RollAdvanceResult =
+            throw UnsupportedOperationException("本用例不涉及状态流转")
     }
 }

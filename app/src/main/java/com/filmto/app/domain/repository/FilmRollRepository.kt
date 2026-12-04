@@ -4,6 +4,7 @@ import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FilmRollSummary
 import com.filmto.app.domain.model.FilmStockOption
 import com.filmto.app.domain.model.FrameOption
+import com.filmto.app.domain.model.RollAdvanceResult
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollPersistResult
 import kotlinx.coroutines.flow.Flow
@@ -73,4 +74,17 @@ interface FilmRollRepository {
      * 属于非法状态，不能被静默接受。
      */
     suspend fun findFrame(rollId: Long, frameNo: Int): FrameOption?
+
+    /**
+     * 把卷推进到状态机的下一格（D47）。
+     *
+     * **只接受「下一步」，不接受目标状态**：目标由当前状态算（`nextTransition`），
+     * 所以跳级与回退在接口上就不存在。规则判定见纯函数 `planRollAdvance`，
+     * 这里只负责「读当前行 → 判定 → 带乐观锁写入」这一串，且三步在同一个事务里。
+     *
+     * @param date 用户选的日期。`SEND_TO_LAB` / `MARK_RETURNED` 必填，
+     *   前两步忽略。传 null 给需要日期的一步会得到
+     *   [com.filmto.app.domain.model.RollAdvanceRejection.DATE_REQUIRED]。
+     */
+    suspend fun advanceStatus(rollId: Long, date: Long?): RollAdvanceResult
 }

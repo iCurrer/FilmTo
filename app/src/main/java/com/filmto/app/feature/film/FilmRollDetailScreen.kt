@@ -18,10 +18,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,14 +40,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.filmto.app.R
+import com.filmto.app.core.time.CalendarDate
+import com.filmto.app.core.ui.component.FilmtoDatePickerDialog
 import com.filmto.app.core.ui.component.LoadingState
 import com.filmto.app.core.ui.component.MessageState
 import com.filmto.app.core.ui.component.ScreenTopBar
 import com.filmto.app.core.ui.component.RollStatusChip
+import com.filmto.app.core.ui.component.actionLabelRes
+import com.filmto.app.core.ui.component.dateLabelRes
 import com.filmto.app.core.ui.film.drawableResOrNull
 import com.filmto.app.core.ui.film.labelRes
 import com.filmto.app.domain.model.FrameCell
 import com.filmto.app.domain.model.FilmRollDetail
+import com.filmto.app.domain.model.RollStatus
+import com.filmto.app.domain.model.RollTransition
+import com.filmto.app.domain.model.nextTransition
 import com.filmto.app.feature.film.component.FramePhotoPickerSheet
 import java.io.File
 import java.time.Instant
@@ -76,11 +86,16 @@ import java.util.Locale
  * 有图的帧**不允许**在这里被再挂一张：首页瀑布流与帧网格都只画主版本，
  * 后挂的那张会变成两处都看不见的幽灵记录。换图回到照片自己的档案编辑页。
  *
- * ## 本轮仍不做状态流转
+ * ## 状态流转只有一个入口（D47）
  *
- * 「送洗 / 取回」的按钮不在这一页。状态机（DATA_MODEL §5）要求每次流转都有
- * 对应的日期字段与前置条件校验，那是独立的一次改动；现在挂两个按钮，
- * 用户点了会得到"Cannot transition"或者更糟——静默什么都没发生。
+ * 页面上**只有一个**推进按钮，文案由当前状态决定（开始拍摄 / 拍完了 / 送去冲洗 /
+ * 取回成片）。状态机是单向的，跳级与回退在 `RollTransition` 里就没有类型可表达，
+ * 所以这里不需要「取消送洗」「撤销取回」这类按钮——它们会造出一个
+ * 数据上无法与正常路径区分的历史。
+ *
+ * 需要日期的两步（送洗 / 取回）先弹日历；前两步弹确认框。
+ * 所有四步都在按钮下方写一句「状态只能向前，确认后不能撤回」：
+ * 这是用户唯一需要事先知道的事实。
  */
 @Composable
 fun FilmRollDetailScreen(
@@ -91,6 +106,10 @@ fun FilmRollDetailScreen(
     onOpenPhoto: (Long) -> Unit,
     onDismissPicker: () -> Unit,
     onPickPhoto: (Long) -> Unit,
+    advanceDialog: RollTransition?,
+    onRequestAdvance: () -> Unit,
+    onDismissAdvance: () -> Unit,
+    onConfirmAdvance: (Long?) -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
@@ -124,6 +143,7 @@ fun FilmRollDetailScreen(
                     detail = state.detail,
                     onOpenFrame = onOpenFrame,
                     onOpenPhoto = onOpenPhoto,
+                    onRequestAdvance = onRequestAdvance,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -145,6 +165,14 @@ fun FilmRollDetailScreen(
             onDismiss = onDismissPicker,
         )
     }
+
+    if (advanceDialog != null) {
+        AdvanceDialog(
+            transition = advanceDialog,
+            onDismiss = onDismissAdvance,
+            onConfirm = onConfirmAdvance,
+        )
+    }
 }
 
 @Composable
@@ -152,6 +180,7 @@ private fun DetailContent(
     detail: FilmRollDetail,
     onOpenFrame: (Int) -> Unit,
     onOpenPhoto: (Long) -> Unit,
+    onRequestAdvance: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyVerticalGrid(
@@ -166,7 +195,15 @@ private fun DetailContent(
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
-            MetaPanel(detail = detail, modifier = Modifier.padding(bottom = 20.dp))
+            MetaPanel(detail = detail, modifier = Modifier.padding(bottom = 16.dp))
+        }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            StatusAction(
+                status = detail.status,
+                onAdvance = onRequestAdvance,
+                modifier = Modifier.padding(bottom = 20.dp),
+            )
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -301,9 +338,24 @@ private fun MetaPanel(
                 value = format(millis),
             )
         }
-        detail.developedAt?.let { millis ->
+        detail.sentAt?.let { millis ->
+            MetaRow(
+                label = stringResource(R.string.roll_field_sent_at),
+                value = format(millis),
+            )
+        }
+        // 「冲洗」与「取回」在正常流转里是同一天（取回即冲洗完成），两行同值看起来像重复。
+        // 但两者语义不同：`developedAt` 可能来自建卷时的补录（用户只记得洗好的日期），
+        // 那时没有取回日。所以规则是「同值只画冲洗，不同值两行都画」——既不重复，也不丢信息
+        detail.developedAt?.takeIf { it != detail.returnedAt }?.let { millis ->
             MetaRow(
                 label = stringResource(R.string.roll_field_developed_at),
+                value = format(millis),
+            )
+        }
+        detail.returnedAt?.let { millis ->
+            MetaRow(
+                label = stringResource(R.string.roll_field_returned_at),
                 value = format(millis),
             )
         }
@@ -339,6 +391,93 @@ private fun MetaRow(
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * 状态推进按钮（D47）。
+ *
+ * 终态（已归档）什么都不画：那里没有"下一步"，画一个灰按钮等于承诺一个不存在的动作。
+ *
+ * 按钮下方那行小字不是免责声明，是**操作前提**：状态机单向且不可回退
+ * （`DATA_MODEL §5`），用户点之前必须知道这一下之后回不去了。
+ */
+@Composable
+private fun StatusAction(
+    status: RollStatus,
+    onAdvance: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val next = status.nextTransition()
+    if (next == null) return
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Button(
+            onClick = onAdvance,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = stringResource(next.actionLabelRes()))
+        }
+        Text(
+            text = stringResource(R.string.roll_advance_irreversible),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+/**
+ * 流转确认（D47）。
+ *
+ * 需要日期的两步走日历，其余两步走确认框。**两步都必须有第二次点击**：
+ * 「拍完了」一旦误触，这一卷就再也回不到「拍摄中」，而误触在滚动页面时很容易发生。
+ */
+@Composable
+private fun AdvanceDialog(
+    transition: RollTransition,
+    onDismiss: () -> Unit,
+    onConfirm: (Long?) -> Unit,
+) {
+    if (transition.needsDate) {
+        // 默认选中今天：`DatePicker` 没有初始选中值时「确定」按钮拿不到值，
+        // 点了会静默关窗，用户会以为坏了。绝大多数情况就是"今天送洗 / 今天取回"
+        val today = remember {
+            CalendarDate.todayStart(ZoneId.systemDefault(), System.currentTimeMillis())
+        }
+        FilmtoDatePickerDialog(
+            initialValue = today,
+            onDismiss = onDismiss,
+            onConfirm = { date -> onConfirm(date) },
+            title = transition.dateLabelRes()?.let { stringResource(it) },
+        )
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = {
+                Text(
+                    text = stringResource(
+                        R.string.roll_advance_confirm_title,
+                        stringResource(transition.actionLabelRes()),
+                    ),
+                )
+            },
+            text = {
+                // 不在这里念目标状态名：按钮上已经是动词（「拍完了」），再念一遍
+                // 状态名只是换个说法重复同一件事；用户真正需要知道的是"回不去"
+                Text(text = stringResource(R.string.roll_advance_confirm_body))
+            },
+            confirmButton = {
+                TextButton(onClick = { onConfirm(null) }) {
+                    Text(stringResource(R.string.roll_advance_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.edit_date_cancel))
+                }
+            },
         )
     }
 }

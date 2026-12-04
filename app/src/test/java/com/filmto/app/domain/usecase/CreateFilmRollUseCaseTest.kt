@@ -7,6 +7,7 @@ import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FrameOption
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollCreationError
+import com.filmto.app.domain.model.RollAdvanceResult
 import com.filmto.app.domain.model.RollCreationResult
 import com.filmto.app.domain.model.RollLimits
 import com.filmto.app.domain.model.RollPersistResult
@@ -324,5 +325,9 @@ class CreateFilmRollUseCaseTest {
         }
 
         override suspend fun findFrame(rollId: Long, frameNo: Int): FrameOption? = null
+
+        /** 状态流转（D47）不在这几个用例的范围内；被调到就说明测试假设变了。 */
+        override suspend fun advanceStatus(rollId: Long, date: Long?): RollAdvanceResult =
+            throw UnsupportedOperationException("本用例不涉及状态流转")
     }
 }

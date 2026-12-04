@@ -243,6 +243,9 @@ private fun RollFilterRow(
         listOf(
             RollListFilter.ALL to R.string.film_filter_all,
             RollListFilter.SHOOTING to R.string.film_filter_shooting,
+            // 第四个桶（D47）：不做状态流转时它是空桶，做了之后「在冲印店」的卷
+            // 必须有地方可去，否则用户点遍几个 chip 都找不到自己那卷
+            RollListFilter.DEVELOPING to R.string.film_filter_developing,
             RollListFilter.DEVELOPED to R.string.film_filter_developed,
         )
     }
@@ -258,6 +261,7 @@ private fun RollFilterRow(
             val count = when (filter) {
                 RollListFilter.ALL -> counts.all
                 RollListFilter.SHOOTING -> counts.shooting
+                RollListFilter.DEVELOPING -> counts.developing
                 RollListFilter.DEVELOPED -> counts.developed
             }
             FilterChip(
@@ -541,7 +545,7 @@ private fun FilmRollListContentPreview() {
         FilmRollListScreen(
             state = FilmRollListUiState.Content(
                 rolls = rolls,
-                counts = RollCounts(all = 3, shooting = 2, developed = 1),
+                counts = RollCounts(all = 3, shooting = 2, developing = 0, developed = 1),
                 filter = RollListFilter.ALL,
             ),
             onCreateClick = {},
@@ -561,7 +565,7 @@ private fun FilmRollListFilterEmptyPreview() {
         FilmRollListScreen(
             state = FilmRollListUiState.Content(
                 rolls = emptyList(),
-                counts = RollCounts(all = 4, shooting = 4, developed = 0),
+                counts = RollCounts(all = 4, shooting = 4, developing = 0, developed = 0),
                 filter = RollListFilter.DEVELOPED,
             ),
             onCreateClick = {},

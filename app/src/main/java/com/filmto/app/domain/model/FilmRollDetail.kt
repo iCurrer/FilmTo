@@ -12,6 +12,9 @@ package com.filmto.app.domain.model
  * @param cameraName 相机显示名。null 表示建卷时没选相机，**不是**数据缺失——
  *   用户被允许跳过这一项（需求：允许暂时为空）。
  * @param frames 整卷的帧，按帧号升序，长度等于 [nominalFrames]（建卷时一次生成）。
+ * @param sentAt 送洗日期（D47）。只在「送洗」那一步写入，`SHOT` 及之前恒为 null。
+ * @param returnedAt 取回日期（D47）。与 [developedAt] 是两个含义：`developedAt` 可能来自
+ *   建卷时的补录（用户只记得洗好的日期），而 `returnedAt` 只由「取回」那一步写入。
  */
 data class FilmRollDetail(
     val id: Long,
@@ -24,7 +27,9 @@ data class FilmRollDetail(
     val status: RollStatus,
     val nominalFrames: Int,
     val loadedAt: Long?,
+    val sentAt: Long?,
     val developedAt: Long?,
+    val returnedAt: Long?,
     val note: String?,
     val cameraName: String?,
     val photoCount: Int,

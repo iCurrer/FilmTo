@@ -1,7 +1,8 @@
 package com.filmto.app.data.repository
 
-import androidx.room.withTransaction
-import com.filmto.app.data.local.FilmtoDatabase
+import android.util.Log
+import com.filmto.app.core.time.CalendarDate
+import com.filmto.app.data.local.TransactionRunner
 import com.filmto.app.data.local.dao.FilmRollDao
 import com.filmto.app.data.local.dao.FilmStockDao
 import com.filmto.app.data.local.dao.FrameRecordDao
@@ -15,12 +16,17 @@ import com.filmto.app.domain.model.FilmStockOption
 import com.filmto.app.domain.model.FilmType
 import com.filmto.app.domain.model.FrameCell
 import com.filmto.app.domain.model.FrameOption
+import com.filmto.app.domain.model.RollAdvancePlan
+import com.filmto.app.domain.model.RollAdvanceResult
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollPersistResult
 import com.filmto.app.domain.model.RollStatus
 import com.filmto.app.domain.model.filmCoverOf
+import com.filmto.app.domain.model.planRollAdvance
 import com.filmto.app.domain.repository.FilmRollRepository
 import java.io.File
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -39,9 +45,12 @@ import kotlinx.coroutines.withContext
  * @param mediaRoot 私有媒体目录（`filesDir/media/`）。帧网格要画缩略图，而库里
  *   `photo_assets.thumbnailPath` 存的是**相对路径**（D12），必须在这里拼成绝对路径
  *   再交给界面。拼路径的规则只有一份：[absoluteMediaPath]。
+ * @param transactions 事务边界（D45 / D47）。不直接依赖 `FilmtoDatabase`：
+ *   它是 Room 子类，纯 JVM 单测里构造不出来，而状态流转的正确性（乐观锁、
+ *   拒绝时不写、日期联动）必须能被测。
  */
 class OfflineFilmRollRepository(
-    private val database: FilmtoDatabase,
+    private val transactions: TransactionRunner,
     private val filmRollDao: FilmRollDao,
     private val filmStockDao: FilmStockDao,
     private val frameRecordDao: FrameRecordDao,
@@ -134,7 +143,11 @@ class OfflineFilmRollRepository(
                     ?: RollStatus.NOT_STARTED,
                 nominalFrames = row.nominalFrames,
                 loadedAt = row.loadedAt,
+                // D47：送洗与取回必须上屏，否则用户点了「送去冲洗」看不到自己填的日期，
+                // 会以为没记上又点一次（而状态机不允许重复走同一步）
+                sentAt = row.sentAt,
                 developedAt = row.developedAt,
+                returnedAt = row.returnedAt,
                 note = row.note,
                 cameraName = row.cameraName,
                 photoCount = row.photoCount,
@@ -173,14 +186,14 @@ class OfflineFilmRollRepository(
      */
     override suspend fun createRoll(creation: RollCreation): RollPersistResult =
         withContext(Dispatchers.IO) {
-            database.withTransaction {
+            transactions.inTransaction {
                 val now = System.currentTimeMillis()
 
                 val existing = filmStockDao.findByBrandAndModel(creation.brand, creation.model)
                 if (existing != null &&
                     (existing.iso != creation.iso || existing.format != creation.format)
                 ) {
-                    return@withTransaction RollPersistResult.StockConflict(
+                    return@inTransaction RollPersistResult.StockConflict(
                         existingIso = existing.iso,
                         existingFormat = existing.format,
                     )
@@ -261,6 +274,87 @@ class OfflineFilmRollRepository(
             // id 是多少。多一次查询只为了填一个没人看的字段。
             FrameOption(frameId = frame.id, frameNo = frame.frameNo, occupied = false)
         }
+
+    /**
+     * 状态流转（D47）。
+     *
+     * ## 为什么读与写必须在同一个事务里
+     *
+     * 规则判定需要「当前状态 + `loadedAt` + `sentAt`」三个值。分两次查询的话，
+     * 读到「已拍完」之后、写入之前，另一个入口可能已经把它推到「冲洗中」了——
+     * 那时本次写入会把卷从「冲洗中」再推一格，而用户点的是「送洗」，
+     * 结果卷直接变成「已归档」，中间那一步的日期是空的。
+     *
+     * 事务内读写 + UPDATE 带 `AND status = :from`，两层一起才真正挡住重复推进：
+     * 事务保证「读到的那一行在本事务内不变」，乐观锁保证「即使变了也写不进去」。
+     * 真实 Room 上事务本身已经够了，但乐观锁很便宜，而且它把「写不进去」变成
+     * 一个**可分辨的结果**（[RollAdvanceResult.StatusChanged]）而不是静默成功。
+     *
+     * ## 判定逻辑不在这一层
+     *
+     * 「下一步是哪个状态」「要不要日期」「日期能不能是未来」全在
+     * `planRollAdvance`（纯函数，domain）。这里只做三件事：读行、调它、按它写。
+     * 把规则写进 SQL 或写进这里，建卷补录那条路径就会变成第二份实现。
+     */
+    override suspend fun advanceStatus(rollId: Long, date: Long?): RollAdvanceResult =
+        withContext(Dispatchers.IO) {
+            try {
+                transactions.inTransaction {
+                    val roll = filmRollDao.findById(rollId)
+                        ?: return@inTransaction RollAdvanceResult.RollMissing
+
+                    val now = System.currentTimeMillis()
+                    // 今天零点：日期上界。用此刻比较会把「今天送洗」判成未来
+                    val todayStart = CalendarDate.todayStart(ZoneId.systemDefault(), now)
+
+                    when (
+                        val plan = planRollAdvance(
+                            status = roll.status,
+                            loadedAt = roll.loadedAt,
+                            sentAt = roll.sentAt,
+                            developedAt = roll.developedAt,
+                            requestedDate = date,
+                            todayStart = todayStart,
+                        )
+                    ) {
+                        is RollAdvancePlan.Reject ->
+                            RollAdvanceResult.Rejected(plan.reason)
+
+                        is RollAdvancePlan.Advance -> {
+                            val rows = filmRollDao.updateStatus(
+                                id = rollId,
+                                // from 用「读到的状态」而不是界面传来的：界面拿的是快照
+                                from = plan.transition.from.name,
+                                to = plan.transition.to.name,
+                                sentAt = plan.sentAt,
+                                developedAt = plan.developedAt,
+                                returnedAt = plan.returnedAt,
+                                completedAt = plan.completedAt,
+                                now = now,
+                            )
+                            if (rows == 0) {
+                                RollAdvanceResult.StatusChanged
+                            } else {
+                                RollAdvanceResult.Advanced(
+                                    from = plan.transition.from,
+                                    to = plan.transition.to,
+                                )
+                            }
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                // 页面销毁导致的取消不是失败（同导入链路）
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e(TAG, "状态流转失败：roll=$rollId", error)
+                RollAdvanceResult.Failed
+            }
+        }
+
+    private companion object {
+        const val TAG = "OfflineFilmRollRepository"
+    }
 }
 
 /**

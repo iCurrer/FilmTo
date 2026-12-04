@@ -226,6 +226,8 @@ fun FormDateRow(
  * 就会有一半页面的日期显示成 08:00，而且只有真机才看得出来。
  *
  * @param onConfirm 只在用户点了「确定」时回调；取消不该改动表单。
+ * @param title 可选的标题（D47）。同一套日历要用来选「送洗日期」与「取回日期」，
+ *   没有标题时用户只看到「确定 / 取消」，答不出自己正在选哪个日期。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -233,6 +235,7 @@ internal fun FilmtoDatePickerDialog(
     initialValue: Long?,
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit,
+    title: String? = null,
 ) {
     val zone = remember { ZoneId.systemDefault() }
     val pickerState = rememberDatePickerState(
@@ -265,6 +268,16 @@ internal fun FilmtoDatePickerDialog(
             }
         },
     ) {
+        // 标题放在 content 里而不是依赖 `DatePickerDialog.title`：本项目的 M3 版本
+        // 没有那个参数（编译期就会报「No parameter with name 'title'」）。
+        // content 是 ColumnScope，标题与日历上下叠放即可
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
+            )
+        }
         DatePicker(state = pickerState)
     }
 }
