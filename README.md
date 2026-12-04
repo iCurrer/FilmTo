@@ -2,7 +2,7 @@
 
 面向胶卷摄影爱好者的素材图库管理应用（Android）。
 
-当前阶段：**M1 进行中**。首页六区块（**双模式照片墙**：普通模式两列瀑布流 / 无界模式四向无限画布）、13 张表的 Room 数据层、Photo Picker 导入链路（复制副本 + 缩略图 + SHA-256 去重）、照片详情页、**设置页（布局模式）**、**Dock 双层玻璃 + 顶栏渐变玻璃** 已跑通，构建、Lint 与 38 条单测全绿，视觉观感经真机手动确认。尚未实现：胶卷页、更多页、导入进度与取消、详情页编辑入口、删除（**下一步优先做删除**）、量化帧率基准（观感已验证，无帧率数据）。
+当前阶段：**M1 进行中**。首页六区块（**双模式照片墙**：普通模式两列瀑布流 / 无界模式四向无限画布）、13 张表的 Room 数据层、Photo Picker 导入链路（复制副本 + 缩略图 + SHA-256 去重）、照片详情页、**删除档案（默认保留原图）**、**设置页（布局模式）**、**Dock 双层玻璃 + 顶栏渐变玻璃** 已跑通，构建、Lint 与 38 条单测全绿，视觉观感经真机手动确认。尚未实现：胶卷页、更多页、导入进度与取消、详情页编辑入口、影集、批量删除、量化帧率基准（观感已验证，无帧率数据）。
 
 ---
 
@@ -55,7 +55,11 @@ Filmto/
 │       ├── FilmtoApp.kt              # 根 Composable：取容器、消费副作用、路由表所在地
 │       ├── core/
 │       │   ├── di/                   # 手动依赖容器（唯一装配点）
-│       │   └── ui/theme/             # 颜色、字体、主题
+│       │   └── ui/
+│       │       ├── component/        # 通用状态组件与顶栏（跨 feature 复用）
+│       │       ├── glass/            # Dock / 顶栏的 Haze 玻璃样式
+│       │       ├── layout/           # 照片墙几何（纯函数 + 单测）
+│       │       └── theme/            # 颜色、字体、主题
 │       ├── data/
 │       │   ├── local/                # Room：entity / dao / 查询投影 / 数据库
 │       │   ├── media/                # PhotoImporter：副本复制、摘要、缩略图
@@ -63,7 +67,7 @@ Filmto/
 │       ├── domain/
 │       │   ├── model/                # 不可变领域模型与枚举（无 Android 依赖）
 │       │   ├── repository/           # 只有接口
-│       │   └── usecase/              # ObserveHomeFeed / ImportPhotos / ObservePhotoDetail
+│       │   └── usecase/              # ObserveHomeFeed / ImportPhotos / ObservePhotoDetail / DeletePhoto
 │       ├── feature/home/             # 首页四件套 + component/（卡片、统计条、Dock）
 │       └── feature/detail/           # 照片详情：四态 + 拍摄/胶卷/文件分组
 ├── docs/                             # 架构、代码规范、Git 流程、视觉基线
