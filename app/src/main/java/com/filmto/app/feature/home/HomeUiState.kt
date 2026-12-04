@@ -2,6 +2,7 @@ package com.filmto.app.feature.home
 
 import androidx.annotation.StringRes
 import com.filmto.app.domain.model.HomeSummary
+import com.filmto.app.domain.model.LayoutMode
 import com.filmto.app.domain.model.PhotoCard
 
 /**
@@ -18,10 +19,14 @@ sealed interface HomeUiState {
     /**
      * 数据已就绪。空库不是独立状态，而是 [cards] 为空——统计条仍需显示 0，
      * 若拆成独立的 Empty 状态，会出现"空态下统计条消失"的错位。
+     *
+     * @param layoutMode 照片墙排布方式（D29）。放在 Content 里而不是全局状态：
+     *   加载中/失败态没有照片墙，讨论排布没有意义。
      */
     data class Content(
         val summary: HomeSummary,
         val cards: List<PhotoCard>,
+        val layoutMode: LayoutMode = LayoutMode.DEFAULT,
     ) : HomeUiState
 
     data object Failed : HomeUiState

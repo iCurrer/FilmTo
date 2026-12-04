@@ -40,6 +40,35 @@ import com.filmto.app.domain.model.HomeSummary
 private val StatBarMinHeight = 68.dp
 
 /**
+ * 统计条的白霜（D36：顶栏改成渐变玻璃后，这张卡也必须跟着变成半透明）。
+ *
+ * ## 为什么不能继续用 100% 实心
+ *
+ * 顶栏现在是一块从「实白」渐变到「完全透明」的玻璃，统计条正好落在退场段上
+ * （约占顶栏高度的 0.5–0.9）。如果它仍是 `Surface(#FFFFFF)` 实心，就会在渐变中间
+ * 横插一块纯白卡片——用户看到的不是「一整块渐变顶栏」，而是「白卡压在渐变上」，
+ * 顶栏的渐变被它截断。
+ *
+ * ## 0.90 是下限，不是审美取值
+ *
+ * 统计条背后是「顶栏的模糊结果」，最坏情况是纯黑照片。按顶栏白霜在该位置
+ * 约剩 0.5 估算：
+ *
+ * | 统计条白霜 | 合成后 | `onSurfaceVariant` `#5C5C5C` 对比度 |
+ * | --- | --- | --- |
+ * | 0.82 | `#EBEBEB` | 5.31:1 ✓ |
+ * | **0.90** | **`#F2F2F2`** | **5.74:1 ✓** |
+ * | 1.00 | `#FFFFFF` | 6.34:1 ✓ |
+ *
+ * 11sp 的 `labelSmall` 按 WCAG AA 小字标准要 ≥ 4.5:1。0.90 留了 1.24 的安全余量，
+ * 再往下（0.85）就开始逼近、且会明显看到「卡片里透出一块照片的暗部」。
+ *
+ * **注意**：这个值只在顶栏玻璃正常工作时有意义。降级态（无模糊）顶栏是 98% 白，
+ * 统计条 0.90 叠上去合成几乎等于纯白，视觉上退化成实心卡——可以接受。
+ */
+private const val StatsFrostAlpha = 0.90f
+
+/**
  * 首页统计条（DESIGN_BASELINE §10 区块 3）。
  *
  * 三个数字都取实时查询结果，**为 0 时显示 0 而不是隐藏该项**：
@@ -80,7 +109,8 @@ fun HomeStatsBar(
                 spotColor = CardShadowSpot,
             ),
         shape = shape,
-        color = MaterialTheme.colorScheme.surface,
+        // 半透明白霜而不是实心 surface：顶栏是渐变玻璃，实心卡会把渐变截断（D36）
+        color = MaterialTheme.colorScheme.surface.copy(alpha = StatsFrostAlpha),
     ) {
         Row(
             modifier = Modifier

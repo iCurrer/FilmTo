@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.filmto.app.R
 import com.filmto.app.core.di.AppContainer
+import com.filmto.app.domain.model.LayoutMode
+import com.filmto.app.domain.repository.SettingsRepository
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
 import com.filmto.app.domain.usecase.ObserveHomeFeedUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,8 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
@@ -35,6 +37,7 @@ import kotlinx.coroutines.launch
 class HomeViewModel(
     private val observeHomeFeed: ObserveHomeFeedUseCase,
     private val importPhotos: ImportPhotosUseCase,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
     private val retryTrigger = MutableStateFlow(0)
@@ -52,7 +55,6 @@ class HomeViewModel(
     fun onEvent(event: HomeEvent) {
         when (event) {
             HomeEvent.SearchClick -> notifyPending()
-            HomeEvent.SettingsClick -> notifyPending()
 
             HomeEvent.RetryClick -> {
                 _uiState.value = HomeUiState.Loading
@@ -72,10 +74,22 @@ class HomeViewModel(
         viewModelScope.launch {
             retryTrigger
                 .flatMapLatest {
-                    // 显式标注 Flow<HomeUiState>：否则 map 会推断成 Content，
+                    // 排布方式是一条**独立**的流：用户在设置页切换时，
+                    // 照片数据没有任何变化，不该因此重查一遍数据库
+                    val modes = settings.layoutMode
+                        .catch { emit(LayoutMode.DEFAULT) }
+
+                    // 显式标注 Flow<HomeUiState>：否则 combine 会推断成 Content，
                     // catch 里的 Failed 就无法作为同流元素发出
-                    val uiStates: Flow<HomeUiState> = observeHomeFeed().map { feed ->
-                        HomeUiState.Content(summary = feed.summary, cards = feed.cards)
+                    val uiStates: Flow<HomeUiState> = combine(
+                        observeHomeFeed(),
+                        modes,
+                    ) { feed, mode ->
+                        HomeUiState.Content(
+                            summary = feed.summary,
+                            cards = feed.cards,
+                            layoutMode = mode,
+                        ) as HomeUiState
                     }
                     uiStates.catch { throwable ->
                         Log.e(TAG, "首页数据流中断", throwable)
@@ -121,6 +135,7 @@ class HomeViewModel(
                 HomeViewModel(
                     observeHomeFeed = container.observeHomeFeedUseCase,
                     importPhotos = container.importPhotosUseCase,
+                    settings = container.settingsRepository,
                 )
             }
         }

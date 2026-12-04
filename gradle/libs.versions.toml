@@ -20,7 +20,11 @@ composeBom = "2026.04.01"
 # ---- 模糊 / 毛玻璃 ----
 # Haze 2.2.0（2026-12-02）。2.x 相对 1.x 是破坏性重构：模块拆分、tint 改为
 # HazeColorEffect.tint 通过 colorEffects 传入，不要照抄 1.x 示例。
-# 只引 haze + haze-blur 两个模块：glass 与 blur-materials 本项目不用（见 FILMTO_DESIGN §6）。
+#
+# 引三个模块（D34）：haze 核心 + haze-blur（无界画布等处的普通模糊）+
+# haze-glass（Dock 的折射玻璃）。blur-materials / glass-material3 不引：
+# 前者只有几个预设 blur 半径，本项目每个半径都是对比度倒推出来的，用不上预设；
+# 后者把玻璃色绑到 M3 surface，而 Dock 需要的是「surface 白霜 + 对比度锚点」两件事分开控。
 haze = "2.2.0"
 
 # ---- 数据层 ----
@@ -60,9 +64,10 @@ androidx-datastore-preferences = { group = "androidx.datastore", name = "datasto
 # 媒体
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 
-# 模糊（Dock 毛玻璃）
+# 模糊与折射玻璃（Dock 毛玻璃）
 haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
 haze-blur = { group = "dev.chrisbanes.haze", name = "haze-blur", version.ref = "haze" }
+haze-glass = { group = "dev.chrisbanes.haze", name = "haze-glass", version.ref = "haze" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 
 # 测试

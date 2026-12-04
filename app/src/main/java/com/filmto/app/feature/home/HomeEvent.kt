@@ -7,8 +7,6 @@ sealed interface HomeEvent {
 
     data object SearchClick : HomeEvent
 
-    data object SettingsClick : HomeEvent
-
     /** 读取失败后的重试。 */
     data object RetryClick : HomeEvent
 

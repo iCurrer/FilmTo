@@ -74,6 +74,18 @@
     <string name="detail_roll_status_developing">冲洗中</string>
     <string name="detail_roll_status_returned">已归档</string>
 
+    <!-- 设置 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_back">返回</string>
+    <string name="settings_section_wall">照片墙</string>
+    <string name="settings_layout_label">排布方式</string>
+    <string name="settings_layout_staggered">普通模式</string>
+    <string name="settings_layout_staggered_desc">两列瀑布流，每张照片只出现一次，可以滚到底</string>
+    <string name="settings_layout_unbounded">无界模式</string>
+    <string name="settings_layout_unbounded_desc">四向拖动，照片循环铺满整块画布</string>
+    <string name="settings_layout_selected">已选中</string>
+    <string name="settings_unbounded_hint">照片少于 %1$d 张时，无界模式会自动改用普通模式</string>
+
     <!-- 通用 -->
     <string name="common_feature_pending">该功能将在后续版本接入</string>
 </resources>

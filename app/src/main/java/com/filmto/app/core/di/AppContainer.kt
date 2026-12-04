@@ -6,9 +6,11 @@ import com.filmto.app.data.media.PhotoImporter
 import com.filmto.app.data.repository.OfflineCameraRepository
 import com.filmto.app.data.repository.OfflineFilmRollRepository
 import com.filmto.app.data.repository.OfflinePhotoRepository
+import com.filmto.app.data.settings.DataStoreSettingsRepository
 import com.filmto.app.domain.repository.CameraRepository
 import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.repository.PhotoRepository
+import com.filmto.app.domain.repository.SettingsRepository
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
 import com.filmto.app.domain.usecase.ObserveHomeFeedUseCase
 import com.filmto.app.domain.usecase.ObservePhotoDetailUseCase
@@ -70,6 +72,14 @@ class AppContainer(context: Context) {
 
     val cameraRepository: CameraRepository by lazy {
         OfflineCameraRepository(cameraDeviceDao = database.cameraDeviceDao())
+    }
+
+    /**
+     * 用户设置（D29）。只存少量键值，所以走 DataStore 而不是 Room：
+     * 这里没有实体关系，只有「选了什么」。
+     */
+    val settingsRepository: SettingsRepository by lazy {
+        DataStoreSettingsRepository(appContext)
     }
 
     // ---- UseCase ----

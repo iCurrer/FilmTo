@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -30,9 +28,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,13 +45,16 @@ import androidx.compose.ui.unit.dp
 import com.filmto.app.R
 import com.filmto.app.core.ui.theme.FilmtoTheme
 import com.filmto.app.domain.model.HomeSummary
+import com.filmto.app.domain.model.LayoutMode
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.feature.home.component.InfinitePhotoCanvas
 import com.filmto.app.feature.home.component.DockHeight
 import com.filmto.app.feature.home.component.DockMargin
 import com.filmto.app.feature.home.component.FilmtoDock
-import com.filmto.app.feature.home.component.HomeHeader
-import com.filmto.app.feature.home.component.HomeStatsBar
+import com.filmto.app.feature.home.component.HomeTopBar
+import com.filmto.app.feature.home.component.StaggeredPhotoGrid
+import com.filmto.app.feature.home.component.rememberStaggeredGridState
+import com.filmto.app.feature.home.component.rememberWorldCanvasState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
@@ -70,26 +76,39 @@ private const val MAX_IMPORT_ITEMS = 30
  * 结构对应 DESIGN_BASELINE §10 的六个区块。Screen 只接收 UiState 与事件回调，
  * 不发请求、不做业务判断，因此任意状态都能被 @Preview 直接渲染。
  *
- * **容器边界（D22 / D25 / D27）**：倾斜是**每张照片自己的姿态**，挂在卡片自身的
- * `graphicsLayer` 上，由 [InfinitePhotoCanvas] 内部施加。顶栏、统计条、FAB、Dock、Snackbar
- * 都是普通兄弟节点、一律水平。
+ * **容器边界（D22 / D25 / D27 / D28 / D36）**：倾斜是**每张照片自己的姿态**，挂在卡片自身的
+ * `graphicsLayer` 上。FAB、Dock、Snackbar 是 `Box` 里的浮层兄弟节点、一律水平。
  *
- * 照片墙本身是一块**二维可拖动画布**（D27）：上下左右都能拖，画布约为 2 屏宽。
- * 它占满标题区以下、Dock 以上的整个区域，所以用 `fillMaxSize()` 而不是固定高度。
+ * 顶栏（标题区 + 统计条）曾经是照片墙的 `Column` 兄弟，D36 改成了**浮层**：
+ * 照片墙铺满整屏、从顶栏底下穿过去，顶栏用渐变玻璃把它糊掉。改回 `Column` 会让
+ * 照片永远滚不到标题后面，「标题实白、越往下越透明」就画不出来了。
+ *
+ * ## 照片墙按设置分两种（D29）
+ *
+ * - 普通模式（`LayoutMode.STAGGERED`，默认）：`LazyVerticalStaggeredGrid` 两列，
+ *   每张照片只出现一次、能滚到底。整齐是它的目的，所以不旋转。
+ * - 无界模式（`LayoutMode.UNBOUNDED`）：四向可拖的无限画布，
+ *   每张照片独占一个世界单元（D32 单张散布），坐标由 `InfiniteCollageGeometry`
+ *   在世界坐标里算，照片有限但循环出现。
+ *
+ * 两者共用同一个 [PhotoCardItem]，切换模式时卡片视觉不变，只是排布换了。
+ * 照片少于 [LayoutMode.UNBOUNDED_MIN_PHOTOS] 张时，无界模式会自动退回普通模式：
+ * 少图库下重复会挤在一屏里，用户会以为重复导入了。
  *
  * 不要再给整个网格加统一 `rotationZ`（旧 D20，已作废）：那会让所有卡片倾角一致，
- * 读起来像"拍歪的网格截图"。也不要把照片墙换回 `LazyVerticalStaggeredGrid`：
- * 网格的 x 由列号决定、接缝固定垂直，斜向构图在那里做不出来（D25）。
+ * 读起来像"拍歪的网格截图"。
  *
  * @param onPhotoClick 点击卡片后的导航动作。**导航属于宿主职责**，所以走参数而不走
  *   [HomeEvent]：ViewModel 不该知道路由，否则它就得持有一个"页面去哪"的知识，
  *   而这个知识只有 `FilmtoApp` 才知道。
+ * @param onOpenSettings 打开设置页。同理走参数。
  */
 @Composable
 fun HomeScreen(
     state: HomeUiState,
     onEvent: (HomeEvent) -> Unit,
     onPhotoClick: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
@@ -97,9 +116,34 @@ fun HomeScreen(
     val navigationBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val dockOccupiedHeight = DockHeight + DockMargin + navigationBarInset
 
+    // 顶栏实测高度（D36）。首帧为 0，由 HomeTopBar 布局后上报。
+    //
+    // 一条数据供两处使用：内容层的顶部让位（像素→dp），以及顶栏玻璃的
+    // `progressive` 渐变长度（要像素）。两处必须同源——分别估算的话，
+    // 大字体下会差出 20dp 以上，表现为「第一排照片被顶栏盖住一条边」。
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    val topBarHeight = with(LocalDensity.current) { topBarHeightPx.toDp() }
+
     // 毛玻璃采样源。必须挂在「会滚到 Dock 底下的内容」上：Dock 采样的是已绘制的像素，
     // 没有 hazeSource 标记时采样为空，Dock 会退化成一整块白板而不是玻璃。
     val hazeState = rememberHazeState()
+
+    // 画布在动的时候标记为 true（D33）。Dock 据此收紧模糊：画布一动，
+    // hazeSource 每帧重绘，30dp 模糊就要每帧重算一遍，那是拖动时最稳定的一份 GPU 开销。
+    // 用 MutableState 而不是 `by`：HomeScreen 自己不读它的值，
+    // 所以 Dock 的开关不会连带整页重组（重组会让画布的 modifier 链重建）
+    val canvasInteracting = remember { mutableStateOf(false) }
+    val onCanvasInteraction: (Boolean) -> Unit = remember {
+        { active -> canvasInteracting.value = active }
+    }
+
+    // 世界种子与视口偏移（D33）。放在这一层而不是画布内部：
+    // 画布在模式分支里，切一次模式就离开组合一次，内部状态会被一并丢弃
+    val canvasState = rememberWorldCanvasState()
+
+    // 提到这一层而不是放在下面的条件分支里：写在分支内的话，切到无界模式再切回来，
+    // 分支重建会把滚动位置丢掉，用户回来发现自己被弹回第一张
+    val gridState = rememberStaggeredGridState()
 
     // 空库时，空态里已经有一个「导入照片」主按钮；再叠一个 FAB 就是同屏两个同义 CTA，
     // 用户会犹豫该点哪个。空态保留按钮、隐去 FAB。
@@ -124,61 +168,82 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-        ) {
-            HomeHeader(
-                onSearchClick = { onEvent(HomeEvent.SearchClick) },
-                onSettingsClick = { onEvent(HomeEvent.SettingsClick) },
+        // ---- 内容层：铺满整屏 ----
+        //
+        // 改造前这里是 `Column(statusBarsPadding)`，标题区 / 统计条 / 照片墙是三个兄弟，
+        // 照片墙的可用高度被顶栏吃掉，永远滚不到标题后面（D36）。现在内容层铺满全屏、
+        // 顶栏改成浮层，照片从顶栏底下穿过去并被渐变玻璃糊掉。
+        //
+        // 顶部让位用实测值而不是常量：fontScale 2.0 时统计条会从 68dp 涨到 90dp 以上。
+        // 首帧 topBarHeightPx 还是 0，会有一帧照片顶到状态栏，下一帧即修正——不可见。
+        when (state) {
+            // 三态都留出 Dock 的占位：否则在小屏或大字体的设备上，
+            // 空态按钮与「重试」会被悬浮 Dock 压住一半
+            HomeUiState.Loading -> LoadingContent(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topBarHeight, bottom = dockOccupiedHeight),
             )
 
-            when (state) {
-                // 三态都留出 Dock 的占位：否则在小屏或大字体的设备上，
-                // 空态按钮与「重试」会被悬浮 Dock 压住一半
-                HomeUiState.Loading -> LoadingContent(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(bottom = dockOccupiedHeight),
-                )
+            HomeUiState.Failed -> FailedContent(
+                onRetryClick = { onEvent(HomeEvent.RetryClick) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topBarHeight, bottom = dockOccupiedHeight),
+            )
 
-                HomeUiState.Failed -> FailedContent(
-                    onRetryClick = { onEvent(HomeEvent.RetryClick) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(bottom = dockOccupiedHeight),
-                )
-
-                is HomeUiState.Content -> {
-                    HomeStatsBar(
-                        summary = state.summary,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+            is HomeUiState.Content -> {
+                if (state.cards.isEmpty()) {
+                    EmptyContent(
+                        onImportClick = requestImport,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = topBarHeight, bottom = dockOccupiedHeight),
                     )
+                } else {
+                    // 少图库即使选了无界也走普通模式：重复会挤在一屏内，看起来像重复导入
+                    val useUnbounded = state.layoutMode == LayoutMode.UNBOUNDED &&
+                        LayoutMode.supportsUnbounded(state.cards.size)
 
-                    if (state.cards.isEmpty()) {
-                        EmptyContent(
-                            onImportClick = requestImport,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .padding(bottom = dockOccupiedHeight),
-                        )
-                    } else {
+                    if (useUnbounded) {
+                        // 无界画布本来就是全屏的无限世界，不需要顶部让位：
+                        // 世界里的照片本来就该出现在顶栏底下
                         InfinitePhotoCanvas(
                             cards = state.cards,
-                            contentBottomPadding = dockOccupiedHeight + 16.dp,
+                            state = canvasState,
                             onPhotoClick = onPhotoClick,
+                            onInteractionChange = onCanvasInteraction,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .hazeSource(hazeState),
+                        )
+                    } else {
+                        StaggeredPhotoGrid(
+                            cards = state.cards,
+                            state = gridState,
+                            contentTopPadding = topBarHeight,
+                            contentBottomPadding = dockOccupiedHeight + 16.dp,
+                            onPhotoClick = onPhotoClick,
+                            glassBackdrop = hazeState,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }
             }
         }
+
+        // ---- 顶栏浮层 ----
+        // summary 只在 Content 态有值：载入中 / 失败态没有数字，顶栏自己变矮，
+        // 内容层的顶部让位跟着变，不需要额外的状态标志
+        HomeTopBar(
+            summary = (state as? HomeUiState.Content)?.summary,
+            glassBackdrop = hazeState,
+            heightPx = topBarHeightPx,
+            onHeightChanged = { topHeight -> topBarHeightPx = topHeight },
+            onSearchClick = { onEvent(HomeEvent.SearchClick) },
+            onSettingsClick = onOpenSettings,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
         if (showImportFab) {
             ImportButton(
@@ -193,6 +258,7 @@ fun HomeScreen(
             selected = HomeTab.HOME,
             onSelect = { tab -> onEvent(HomeEvent.TabSelect(tab)) },
             glassBackdrop = hazeState,
+            interacting = canvasInteracting,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp)
@@ -330,6 +396,7 @@ private fun HomeScreenEmptyPreview() {
             state = HomeUiState.Content(summary = HomeSummary.Zero, cards = emptyList()),
             onEvent = {},
             onPhotoClick = {},
+            onOpenSettings = {},
             snackbarHostState = remember { SnackbarHostState() },
         )
     }
@@ -392,6 +459,7 @@ private fun HomeScreenContentPreview() {
             ),
             onEvent = {},
             onPhotoClick = {},
+            onOpenSettings = {},
             snackbarHostState = remember { SnackbarHostState() },
         )
     }

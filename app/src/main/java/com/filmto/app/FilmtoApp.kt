@@ -19,40 +19,56 @@ import com.filmto.app.feature.detail.PhotoDetailViewModel
 import com.filmto.app.feature.home.HomeEffect
 import com.filmto.app.feature.home.HomeScreen
 import com.filmto.app.feature.home.HomeViewModel
+import com.filmto.app.feature.settings.SettingsScreen
+import com.filmto.app.feature.settings.SettingsViewModel
 
 /**
  * 应用根 Composable：负责「取容器 → 取 ViewModel → 收集状态与副作用 → 下发事件」。
  *
- * **路由方式（D21）**：用一个 `rememberSaveable` 的单槽状态表达「首页 / 照片详情」，
- * 不引入 navigation-compose。理由：只有两级、只有一个参数（photoId），
- * navigation 的收益（深链、多返回栈、参数序列化）现在都用不上，而代价是新增依赖、
- * 一组必须遵守的 route 字符串约定，以及一套需要学习的状态机。等第三个页面出现再引，
- * 届时本文件就是集中声明路由表的地方（ARCHITECTURE R6）。
+ * **路由方式（D21）**：用一个 `rememberSaveable` 的字符串路由 + 一个照片 id，
+ * 不引入 navigation-compose。D21 原本约定「等第三个页面出现再引」，
+ * 现在设置页出现了，但结论没有变：三个页面全是平级、只有一个可选参数（photoId）、
+ * 没有深链也没有多返回栈。引 navigation 要换来一整套 route 字符串约定、
+ * 参数序列化和需要学习的状态机，而收益仍然是零。
  *
- * `saveableStateHolder` 不是可选项：详情页返回后，首页的滚动位置必须还在原位。
- * 直接靠 if/else 切换，HomeScreen 会离开组合、`rememberSaveable` 的滚动状态被丢弃，
- * 用户点开第 30 张照片再返回就被弹回顶部。
+ * 真正该引的时机是「需要深链（通知点开某张照片）或返回栈超过一层」，
+ * 到那时本文件就是集中声明路由表的地方（ARCHITECTURE R6）。
+ *
+ * `saveableStateHolder` 不是可选项：详情页返回后，首页的滚动位置与
+ * 无界画布的世界坐标必须还在原位。直接 if/else 切换会让首页离开组合、
+ * 状态被丢弃，用户点开第 30 张照片再返回就被弹回顶部。
  */
 @Composable
 fun FilmtoApp() {
     val container = rememberContainer()
     val stateHolder = rememberSaveableStateHolder()
-    var openedPhotoId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
+    var openedPhotoId by rememberSaveable { mutableStateOf(-1L) }
 
-    val photoId = openedPhotoId
-    if (photoId == null) {
-        stateHolder.SaveableStateProvider(key = ROUTE_HOME) {
-            HomeRoute(
-                container = container,
-                onPhotoClick = { clickedId -> openedPhotoId = clickedId },
-            )
-        }
-    } else {
-        stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_DETAIL$photoId") {
+    when (route) {
+        ROUTE_PHOTO_DETAIL -> stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_DETAIL$openedPhotoId") {
             PhotoDetailRoute(
                 container = container,
-                photoId = photoId,
-                onBack = { openedPhotoId = null },
+                photoId = openedPhotoId,
+                onBack = { route = ROUTE_HOME },
+            )
+        }
+
+        ROUTE_SETTINGS -> stateHolder.SaveableStateProvider(key = ROUTE_SETTINGS) {
+            SettingsRoute(
+                container = container,
+                onBack = { route = ROUTE_HOME },
+            )
+        }
+
+        else -> stateHolder.SaveableStateProvider(key = ROUTE_HOME) {
+            HomeRoute(
+                container = container,
+                onPhotoClick = { clickedId ->
+                    openedPhotoId = clickedId
+                    route = ROUTE_PHOTO_DETAIL
+                },
+                onOpenSettings = { route = ROUTE_SETTINGS },
             )
         }
     }
@@ -62,6 +78,7 @@ fun FilmtoApp() {
 private fun HomeRoute(
     container: AppContainer,
     onPhotoClick: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(container))
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
@@ -87,7 +104,32 @@ private fun HomeRoute(
         state = homeState,
         onEvent = homeViewModel::onEvent,
         onPhotoClick = onPhotoClick,
+        onOpenSettings = onOpenSettings,
         snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * 设置页路由。
+ *
+ * 单独一个 ViewModel 而不是复用 HomeViewModel：设置页改完值之后，
+ * 首页靠 DataStore 的 Flow 自己收到变化，两个页面之间不需要任何直接通信。
+ * 这也是为什么设置页返回时不需要「通知首页刷新」这类回调。
+ */
+@Composable
+private fun SettingsRoute(
+    container: AppContainer,
+    onBack: () -> Unit,
+) {
+    val settingsViewModel: SettingsViewModel = viewModel(
+        factory = SettingsViewModel.factory(container),
+    )
+    val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+
+    SettingsScreen(
+        state = settingsState,
+        onSelectLayoutMode = settingsViewModel::selectLayoutMode,
+        onBack = onBack,
     )
 }
 
@@ -127,4 +169,5 @@ private fun rememberContainer(): AppContainer {
 
 /** 可保存状态的 key。只是标识，不参与路由匹配（本应用没有深链）。 */
 private const val ROUTE_HOME = "home"
+private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_PHOTO_DETAIL = "photo-detail-"
