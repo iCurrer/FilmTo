@@ -22,6 +22,13 @@ import com.filmto.app.feature.edit.PhotoEditScreen
 import com.filmto.app.feature.edit.PhotoEditViewModel
 import com.filmto.app.feature.edit.messageArg
 import com.filmto.app.feature.edit.messageRes
+import com.filmto.app.feature.film.FilmRollListScreen
+import com.filmto.app.feature.film.FilmRollListViewModel
+import com.filmto.app.feature.film.RollCreateEffect
+import com.filmto.app.feature.film.RollCreateScreen
+import com.filmto.app.feature.film.RollCreateViewModel
+import com.filmto.app.feature.film.messageArgs
+import com.filmto.app.feature.film.messageRes
 import com.filmto.app.feature.home.HomeEffect
 import com.filmto.app.feature.home.HomeScreen
 import com.filmto.app.feature.home.HomeViewModel
@@ -77,6 +84,22 @@ fun FilmtoApp() {
             )
         }
 
+        ROUTE_FILM -> stateHolder.SaveableStateProvider(key = ROUTE_FILM) {
+            FilmRollListRoute(
+                container = container,
+                onBack = { route = ROUTE_HOME },
+                onCreateRoll = { route = ROUTE_ROLL_CREATE },
+            )
+        }
+
+        // 建卷页的返回目标是胶卷列表，不是首页：用户从列表进来，退出就该回到列表
+        ROUTE_ROLL_CREATE -> stateHolder.SaveableStateProvider(key = ROUTE_ROLL_CREATE) {
+            RollCreateRoute(
+                container = container,
+                onBack = { route = ROUTE_FILM },
+            )
+        }
+
         else -> stateHolder.SaveableStateProvider(key = ROUTE_HOME) {
             HomeRoute(
                 container = container,
@@ -85,6 +108,7 @@ fun FilmtoApp() {
                     route = ROUTE_PHOTO_DETAIL
                 },
                 onOpenSettings = { route = ROUTE_SETTINGS },
+                onOpenFilm = { route = ROUTE_FILM },
             )
         }
     }
@@ -95,6 +119,7 @@ private fun HomeRoute(
     container: AppContainer,
     onPhotoClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenFilm: () -> Unit,
 ) {
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(container))
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
@@ -121,6 +146,109 @@ private fun HomeRoute(
         onEvent = homeViewModel::onEvent,
         onPhotoClick = onPhotoClick,
         onOpenSettings = onOpenSettings,
+        onOpenFilm = onOpenFilm,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * 胶卷列表路由（D40）。
+ *
+ * 与设置页一样是独立 ViewModel：建卷成功后列表靠 Room 的 Flow 自己刷新，
+ * 两个页面之间不需要任何"通知刷新"的回调。
+ */
+@Composable
+private fun FilmRollListRoute(
+    container: AppContainer,
+    onBack: () -> Unit,
+    onCreateRoll: () -> Unit,
+) {
+    val listViewModel: FilmRollListViewModel = viewModel(
+        factory = FilmRollListViewModel.factory(container),
+    )
+    val listState by listViewModel.uiState.collectAsStateWithLifecycle()
+
+    FilmRollListScreen(
+        state = listState,
+        onBack = onBack,
+        onCreateClick = onCreateRoll,
+        onRetry = listViewModel::retry,
+    )
+}
+
+/**
+ * 建卷路由（D40）。
+ *
+ * `leave()` 在两条路径上调用——创建成功与退出页面。它是「本次填表结束」的信号，
+ * 少了它，第二次进来会看到上一卷的残留输入（见 [RollCreateViewModel] 的注释）。
+ *
+ * 创建成功不退到首页而是**退回胶卷列表**：用户会连着建好几卷（一次买一批），
+ * 退回列表能立刻看到刚建的那卷，也方便再建下一卷。
+ */
+@Composable
+private fun RollCreateRoute(
+    container: AppContainer,
+    onBack: () -> Unit,
+) {
+    val createViewModel: RollCreateViewModel = viewModel(
+        factory = RollCreateViewModel.factory(container),
+    )
+    val form by createViewModel.form.collectAsStateWithLifecycle()
+    val isSubmitting by createViewModel.isSubmitting.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    LaunchedEffect(createViewModel, resources) {
+        createViewModel.effects.collect { effect ->
+            when (effect) {
+                is RollCreateEffect.Created -> {
+                    createViewModel.leave()
+                    onBack()
+                }
+
+                // 校验失败留在页面上：用户要改的正是这里的内容
+                is RollCreateEffect.Invalid -> {
+                    val args = effect.error.messageArgs()
+                    snackbarHostState.showSnackbar(
+                        resources.getString(
+                            effect.error.messageRes(),
+                            *args.toTypedArray(),
+                        ),
+                    )
+                }
+
+                // 型号冲突带上库里现值，否则用户不知道该改 ISO 还是改型号名
+                is RollCreateEffect.StockConflict -> snackbarHostState.showSnackbar(
+                    resources.getString(
+                        R.string.roll_error_stock_conflict,
+                        effect.modelName,
+                        effect.existingIso,
+                        effect.existingFormat,
+                    ),
+                )
+
+                RollCreateEffect.Failed ->
+                    snackbarHostState.showSnackbar(resources.getString(R.string.roll_create_failed))
+            }
+        }
+    }
+
+    RollCreateScreen(
+        form = form,
+        onBack = {
+            createViewModel.leave()
+            onBack()
+        },
+        onBrandChange = createViewModel::onBrandChange,
+        onModelChange = createViewModel::onModelChange,
+        onIsoChange = createViewModel::onIsoChange,
+        onFormatChange = createViewModel::onFormatChange,
+        onFramesChange = createViewModel::onFramesChange,
+        onLoadedAtChange = createViewModel::onLoadedAtChange,
+        onNoteChange = createViewModel::onNoteChange,
+        onSubmit = createViewModel::submit,
+        isSubmitting = isSubmitting,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -214,6 +342,7 @@ private fun PhotoEditRoute(
 ) {
     val editViewModel: PhotoEditViewModel = viewModel(factory = PhotoEditViewModel.factory(container))
     val editState by editViewModel.uiState.collectAsStateWithLifecycle()
+    val editOptions by editViewModel.options.collectAsStateWithLifecycle()
     val isSaving by editViewModel.isSaving.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -255,6 +384,7 @@ private fun PhotoEditRoute(
 
     PhotoEditScreen(
         state = editState,
+        options = editOptions,
         onBack = {
             editViewModel.leave()
             onBack()
@@ -264,6 +394,8 @@ private fun PhotoEditRoute(
         onLocationChange = editViewModel::onLocationChange,
         onShotAtChange = editViewModel::onShotAtChange,
         onDevelopedAtChange = editViewModel::onDevelopedAtChange,
+        onRollSelect = editViewModel::onRollSelected,
+        onFrameSelect = editViewModel::onFrameSelected,
         onSave = editViewModel::save,
         onRetry = editViewModel::retry,
         isSaving = isSaving,
@@ -290,3 +422,5 @@ private const val ROUTE_HOME = "home"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_PHOTO_DETAIL = "photo-detail-"
 private const val ROUTE_PHOTO_EDIT = "photo-edit-"
+private const val ROUTE_FILM = "film"
+private const val ROUTE_ROLL_CREATE = "roll-create"

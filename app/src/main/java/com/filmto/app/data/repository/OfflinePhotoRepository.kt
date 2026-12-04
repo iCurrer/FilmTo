@@ -149,6 +149,9 @@ class OfflinePhotoRepository(
                 shotAt = profile.shotAt,
                 developedAt = profile.developedAt,
                 locationText = profile.locationText,
+                filmRollId = profile.filmRollId,
+                frameId = profile.frameId,
+                frameNo = profile.frameNo,
                 updatedAt = System.currentTimeMillis(),
             ) > 0
         }

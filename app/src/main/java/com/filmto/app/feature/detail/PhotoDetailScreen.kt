@@ -59,6 +59,7 @@ import com.filmto.app.R
 import com.filmto.app.core.ui.component.LoadingState
 import com.filmto.app.core.ui.component.MessageState
 import com.filmto.app.core.ui.component.ScreenTopBar
+import com.filmto.app.core.ui.component.labelRes
 import com.filmto.app.core.ui.theme.FilmtoTheme
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.RollStatus
@@ -593,15 +594,6 @@ private fun formatShotTime(
 /** `image/jpeg` → `JPEG`。取不到子类型时返回 null，界面整行不渲染。 */
 private fun mimeLabel(mimeType: String): String? =
     mimeType.substringAfterLast('/').takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
-
-@StringRes
-private fun RollStatus.labelRes(): Int = when (this) {
-    RollStatus.NOT_STARTED -> R.string.detail_roll_status_not_started
-    RollStatus.SHOOTING -> R.string.detail_roll_status_shooting
-    RollStatus.SHOT -> R.string.detail_roll_status_shot
-    RollStatus.DEVELOPING -> R.string.detail_roll_status_developing
-    RollStatus.RETURNED -> R.string.detail_roll_status_returned
-}
 
 /**
  * 有内容的版式校准预览。

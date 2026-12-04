@@ -2,6 +2,8 @@ package com.filmto.app.domain.usecase
 
 import com.filmto.app.core.time.CalendarDate
 import com.filmto.app.domain.model.FileDeletionOutcome
+import com.filmto.app.domain.model.FilmRollSummary
+import com.filmto.app.domain.model.FrameOption
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoDetail
@@ -10,6 +12,9 @@ import com.filmto.app.domain.model.PhotoProfileDraft
 import com.filmto.app.domain.model.PhotoProfileError
 import com.filmto.app.domain.model.PhotoProfileLimits
 import com.filmto.app.domain.model.PhotoProfileUpdateResult
+import com.filmto.app.domain.model.RollCreation
+import com.filmto.app.domain.model.RollPersistResult
+import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.repository.PhotoRepository
 import java.time.LocalDate
 import java.time.ZoneId
@@ -44,8 +49,22 @@ class UpdatePhotoProfileUseCaseTest {
     private fun localDate(year: Int, month: Int, day: Int): Long =
         LocalDate.of(year, month, day).atStartOfDay(shanghai).toInstant().toEpochMilli()
 
-    private fun useCase(repo: FakePhotoRepository = FakePhotoRepository()) =
-        UpdatePhotoProfileUseCase(photos = repo, zone = shanghai, now = { nowMillis }) to repo
+    /**
+     * @param frames 卷 id → 该卷的帧号列表。默认给 1 号卷 1..36 帧，
+     *   让"帧号在该卷里"这条走通；不想给帧时传空 map。
+     */
+    private fun useCase(
+        repo: FakePhotoRepository = FakePhotoRepository(),
+        frames: Map<Long, List<Int>> = mapOf(1L to (1..36).toList()),
+    ): Pair<UpdatePhotoProfileUseCase, FakePhotoRepository> {
+        val usecase = UpdatePhotoProfileUseCase(
+            photos = repo,
+            rolls = FakeFilmRollRepository(frames),
+            zone = shanghai,
+            now = { nowMillis },
+        )
+        return usecase to repo
+    }
 
     @Test
     fun `空串与纯空格都归一成 null`() = runBlocking {
@@ -211,6 +230,94 @@ class UpdatePhotoProfileUseCaseTest {
         assertTrue(
             CalendarDate.localDateOf(repo.lastProfile!!.shotAt!!, shanghai) == LocalDate.of(2024, 8, 1),
         )
+    }
+
+    // ---- 关联字段（D40） ----
+
+    @Test
+    fun `有帧号但没胶卷被拦下`() = runBlocking {
+        val (usecase, repo) = useCase()
+
+        val result = usecase(
+            photoId = 1L,
+            draft = PhotoProfileDraft(filmRollId = null, frameNo = 12),
+        )
+
+        assertEquals(
+            "有帧号无胶卷是 PRD 明令禁止的非法态，数据库层拦不住",
+            PhotoProfileUpdateResult.Invalid(PhotoProfileError.FRAME_WITHOUT_ROLL),
+            result,
+        )
+        assertEquals("校验失败不应触达仓库", 0, repo.updateCalls)
+    }
+
+    @Test
+    fun `帧号不在所选卷里被拦下`() = runBlocking {
+        val (usecase, repo) = useCase(frames = mapOf(1L to (1..24).toList()))
+
+        val result = usecase(
+            photoId = 1L,
+            draft = PhotoProfileDraft(filmRollId = 1L, frameNo = 30),
+        )
+
+        assertEquals(
+            PhotoProfileUpdateResult.Invalid(PhotoProfileError.FRAME_NOT_IN_ROLL),
+            result,
+        )
+        assertEquals(0, repo.updateCalls)
+    }
+
+    @Test
+    fun `帧号有效时回填 frameId 且写入帧号`() = runBlocking {
+        val (usecase, repo) = useCase(frames = mapOf(1L to (1..36).toList()))
+
+        val result = usecase(
+            photoId = 1L,
+            draft = PhotoProfileDraft(filmRollId = 1L, frameNo = 12),
+        )
+
+        assertEquals(PhotoProfileUpdateResult.Saved, result)
+        val saved = repo.lastProfile!!
+        assertEquals(1L, saved.filmRollId)
+        assertEquals(12, saved.frameNo)
+        // 强关联列必须指向真实的帧记录，否则详情页从 frame_records 取曝光参数会是空的
+        assertTrue("frameId 必须被翻译出来", saved.frameId != null)
+    }
+
+    @Test
+    fun `只挂卷不挂帧时 frameId 与帧号一起为 null`() = runBlocking {
+        val (usecase, repo) = useCase()
+
+        val result = usecase(
+            photoId = 1L,
+            draft = PhotoProfileDraft(filmRollId = 1L, frameNo = null),
+        )
+
+        assertEquals("记得是这卷拍的、但不记得第几张，是合法状态", PhotoProfileUpdateResult.Saved, result)
+        val saved = repo.lastProfile!!
+        assertEquals(1L, saved.filmRollId)
+        assertNull(saved.frameNo)
+        assertNull("只挂卷不挂帧时不能留旧的 frameId", saved.frameId)
+    }
+
+    private class FakeFilmRollRepository(
+        private val frames: Map<Long, List<Int>>,
+    ) : FilmRollRepository {
+
+        override fun observeShotRollCount(): Flow<Int> = flowOf(0)
+
+        override fun observeRolls(): Flow<List<FilmRollSummary>> = flowOf(emptyList())
+
+        override fun observeFrameOptions(rollId: Long): Flow<List<FrameOption>> =
+            flowOf(emptyList())
+
+        override suspend fun createRoll(creation: RollCreation): RollPersistResult =
+            RollPersistResult.Created(rollId = 1L, frameCount = 36, reusedStock = false)
+
+        override suspend fun findFrame(rollId: Long, frameNo: Int): FrameOption? =
+            frames[rollId]
+                ?.firstOrNull { it == frameNo }
+                ?.let { FrameOption(frameId = rollId * 1000 + it, frameNo = it, occupied = false) }
     }
 
     private class FakePhotoRepository(

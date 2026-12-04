@@ -15,17 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +30,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +38,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -52,37 +47,40 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.filmto.app.R
-import com.filmto.app.core.time.CalendarDate
+import com.filmto.app.core.ui.component.FormDateRow
+import com.filmto.app.core.ui.component.FormDivider
+import com.filmto.app.core.ui.component.FormTextFieldRow
 import com.filmto.app.core.ui.component.LoadingState
 import com.filmto.app.core.ui.component.MessageState
 import com.filmto.app.core.ui.component.ScreenTopBar
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
- * 照片档案编辑页（D39）。
+ * 照片档案编辑页（D39 / D40）。
  *
- * 五个可写字段：标题、备注、拍摄日期、冲洗日期、拍摄地点。
- * **关联字段（胶卷、设备、帧号）不出现在本页**——`film_rolls` 与 `camera_devices` 目前
- * 是空表且没有建卷建相机功能，选择器会是一个永远点不开的空下拉（D39）。
+ * 七个可写字段：标题、备注、拍摄日期、冲洗日期、拍摄地点，以及 D40 补上的
+ * **所属胶卷**与**帧号**。相机仍不在本页——`camera_devices` 是空表且没有建相机功能，
+ * 做出来会是一个永远点不开的空下拉。
  *
  * 版式：行式表单，左侧固定宽度标签、右侧无边框输入，行间一条 `HorizontalDivider`。
- * 不用 M3 `OutlinedTextField`：它的 56dp 容器 + 描边 + 浮动标签会让九个字段变成
- * 九张卡片，与项目「Apple 式极简、层级靠留白不靠线条」的语言冲突。
+ * 不用 M3 `OutlinedTextField`：它的 56dp 容器 + 描边 + 浮动标签会让七个字段变成
+ * 七张卡片，与项目「Apple 式极简、层级靠留白不靠线条」的语言冲突。
  *
+ * @param options 胶卷与帧的下拉数据源。与 `state` 分开传入：它们在换卷时变化，
+ *   而 `state` 只在表单值变化时变。
  * @param isSaving 保存中：顶栏按钮换进度圈并禁用。不是防抖，是防止连点写两次。
  */
 @Composable
 fun PhotoEditScreen(
     state: PhotoEditUiState,
+    options: PhotoEditOptions,
     onBack: () -> Unit,
     onTitleChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onLocationChange: (String) -> Unit,
     onShotAtChange: (Long?) -> Unit,
     onDevelopedAtChange: (Long?) -> Unit,
+    onRollSelect: (Long?) -> Unit,
+    onFrameSelect: (Int?) -> Unit,
     onSave: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -149,11 +147,14 @@ fun PhotoEditScreen(
 
                 is PhotoEditUiState.Content -> EditFormContent(
                     content = state,
+                    options = options,
                     onTitleChange = onTitleChange,
                     onNoteChange = onNoteChange,
                     onLocationChange = onLocationChange,
                     onShotAtChange = onShotAtChange,
                     onDevelopedAtChange = onDevelopedAtChange,
+                    onRollSelect = onRollSelect,
+                    onFrameSelect = onFrameSelect,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -242,14 +243,20 @@ private fun SaveAction(
 @Composable
 private fun EditFormContent(
     content: PhotoEditUiState.Content,
+    options: PhotoEditOptions,
     onTitleChange: (String) -> Unit,
     onNoteChange: (String) -> Unit,
     onLocationChange: (String) -> Unit,
     onShotAtChange: (Long?) -> Unit,
     onDevelopedAtChange: (Long?) -> Unit,
+    onRollSelect: (Long?) -> Unit,
+    onFrameSelect: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val form = content.form
+
+    var showRollPicker by rememberSaveable { mutableStateOf(false) }
+    var showFramePicker by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -257,7 +264,7 @@ private fun EditFormContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp),
     ) {
-        TextFieldRow(
+        FormTextFieldRow(
             label = stringResource(R.string.edit_field_title),
             value = form.title,
             onValueChange = onTitleChange,
@@ -265,7 +272,7 @@ private fun EditFormContent(
         )
         FormDivider()
 
-        TextFieldRow(
+        FormTextFieldRow(
             label = stringResource(R.string.edit_field_note),
             value = form.note,
             onValueChange = onNoteChange,
@@ -275,28 +282,63 @@ private fun EditFormContent(
         )
         FormDivider()
 
-        DateRow(
+        FormDateRow(
             label = stringResource(R.string.edit_field_shot_at),
             value = form.shotAt,
             onValueChange = onShotAtChange,
+            placeholder = stringResource(R.string.edit_date_unset),
         )
         FormDivider()
 
-        DateRow(
+        FormDateRow(
             label = stringResource(R.string.edit_field_developed_at),
             value = form.developedAt,
             onValueChange = onDevelopedAtChange,
+            placeholder = stringResource(R.string.edit_date_unset),
         )
         FormDivider()
 
-        TextFieldRow(
+        FormTextFieldRow(
             label = stringResource(R.string.edit_field_location),
             value = form.locationText,
             onValueChange = onLocationChange,
             placeholder = stringResource(R.string.edit_field_location_hint),
         )
+        FormDivider()
 
-        // 把"这里改不了什么"写明：否则用户会一直找胶卷和帧号的入口
+        // 没建过卷时这一行禁用而不是隐藏：隐藏会让用户以为「这张照片不能挂卷」，
+        // 禁用加一句"还没有胶卷"才说明是缺前置数据
+        ChoiceRow(
+            label = stringResource(R.string.edit_field_roll),
+            value = options.rolls
+                .firstOrNull { it.id == form.filmRollId }
+                ?.label,
+            placeholder = if (options.rolls.isEmpty()) {
+                stringResource(R.string.edit_roll_empty)
+            } else {
+                stringResource(R.string.edit_roll_unset)
+            },
+            enabled = options.rolls.isNotEmpty(),
+            onClick = { showRollPicker = true },
+            onClear = if (form.filmRollId != null) ({ onRollSelect(null) }) else null,
+        )
+        FormDivider()
+
+        // 帧号依赖卷：没选卷时禁用并直接写出原因，点下去没反应会被当成 bug
+        ChoiceRow(
+            label = stringResource(R.string.edit_field_frame),
+            value = form.frameNo?.let { stringResource(R.string.edit_frame_label, it) },
+            placeholder = if (form.filmRollId == null) {
+                stringResource(R.string.edit_frame_need_roll)
+            } else {
+                stringResource(R.string.edit_frame_unset)
+            },
+            enabled = form.filmRollId != null && options.frames.isNotEmpty(),
+            onClick = { showFramePicker = true },
+            onClear = if (form.frameNo != null) ({ onFrameSelect(null) }) else null,
+        )
+
+        // 把"这里改不了什么"写明：否则用户会一直找相机与曝光参数的入口
         Text(
             text = stringResource(R.string.edit_scope_hint),
             style = MaterialTheme.typography.bodySmall,
@@ -304,105 +346,181 @@ private fun EditFormContent(
             modifier = Modifier.padding(top = 20.dp, bottom = 24.dp),
         )
     }
-}
 
-@Composable
-private fun FormDivider() {
-    HorizontalDivider(
-        thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-    )
-}
-
-/**
- * 一行文本编辑。
- *
- * 用 `BasicTextField` 而不是 M3 `TextField`：后者的最小高度 56dp 是给带描边的
- * 独立输入框设计的，在这里每个字段都变成一个高盒子，行高被撑到两倍。
- *
- * 标签固定宽度 72dp 而不是 `wrapContent`：五个字段标签长度不一（两字到四字），
- * 跟着内容走会让输入框左边缘参差不齐。
- */
-@Composable
-private fun TextFieldRow(
-    label: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    modifier: Modifier = Modifier,
-    singleLine: Boolean = true,
-    minLines: Int = 1,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .padding(vertical = 8.dp),
-        verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .width(72.dp)
-                .padding(top = if (singleLine) 0.dp else 10.dp),
-        )
-
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.weight(1f),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                color = MaterialTheme.colorScheme.onSurface,
-            ),
-            // 光标用 primary：主题里它是墨色，与文字同族，不会跳出一个刺眼的强调色
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            singleLine = singleLine,
-            minLines = minLines,
-            decorationBox = { innerTextField ->
-                Box {
-                    if (value.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        )
-                    }
-                    innerTextField()
-                }
+    if (showRollPicker) {
+        PickerDialog(
+            title = stringResource(R.string.edit_roll_pick_title),
+            entries = options.rolls.map { roll ->
+                PickerEntry(key = roll.id, label = roll.label, trailing = roll.detail)
             },
+            selectedKey = form.filmRollId,
+            onPick = { key ->
+                onRollSelect(key)
+                showRollPicker = false
+            },
+            onDismiss = { showRollPicker = false },
+        )
+    }
+
+    if (showFramePicker) {
+        PickerDialog(
+            title = stringResource(R.string.edit_frame_pick_title),
+            entries = options.frames.map { frame ->
+                PickerEntry(
+                    key = frame.frameNo.toLong(),
+                    label = stringResource(R.string.edit_frame_label, frame.frameNo),
+                    // 已占用不是禁止，是提示：一帧挂多张扫描版本是合法场景（DATA_MODEL §2 C2）
+                    trailing = if (frame.occupied) {
+                        stringResource(R.string.edit_frame_occupied)
+                    } else {
+                        null
+                    },
+                )
+            },
+            selectedKey = form.frameNo?.toLong(),
+            onPick = { key ->
+                onFrameSelect(key?.toInt())
+                showFramePicker = false
+            },
+            onDismiss = { showFramePicker = false },
         )
     }
 }
 
 /**
- * 日期行。
+ * 一个下拉选项。
  *
- * 与文本行不同，它整行是按钮：点哪里都开日历。右侧的 × 只在有值时出现，
- * 用于清空——没有这个按钮，用户删掉日期后没法回到「未填写」。
- *
- * 显示与存储都走本地时区当天 00:00，换算在 [CalendarDate] 里做：
- * DatePicker 给的是 UTC 零点，直接存会在东八区显示成「08:00」（D39）。
+ * @param key 选中后回传给调用方。null 表示「不关联」那一项。
+ * @param trailing 右侧的次要信息（卷的「135 · ISO 400」、帧的「已有照片」）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+private data class PickerEntry(
+    val key: Long?,
+    val label: String,
+    val trailing: String? = null,
+)
+
+/**
+ * 通用选择对话框（D40）。
+ *
+ * 用 `AlertDialog` + `LazyColumn` 而不是 M3 `ExposedDropdownMenuBox`：
+ * 后者要求把锚点 Composable 包在 Box 里并由它管理展开位置，会把"行式表单"
+ * 的每一行都改写成带锚点的结构。这里只需要「点整行 → 弹列表 → 选一项」，
+ * 一个对话框就够，也不用处理下拉菜单在小屏上被键盘顶飞的问题。
+ *
+ * 第一项固定是「不关联」：没有它，用户选错了卷就再也回不到"独立照片"状态。
+ * 帧的选择器同样需要它——用户可能只想挂卷、不记得第几张。
+ */
 @Composable
-private fun DateRow(
+private fun PickerDialog(
+    title: String,
+    entries: List<PickerEntry>,
+    selectedKey: Long?,
+    onPick: (Long?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = title) },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                item {
+                    PickerRow(
+                        label = stringResource(R.string.edit_choice_clear),
+                        trailing = null,
+                        selected = selectedKey == null,
+                        onClick = { onPick(null) },
+                    )
+                }
+                items(entries, key = { it.key ?: -1L }) { entry ->
+                    PickerRow(
+                        label = entry.label,
+                        trailing = entry.trailing,
+                        selected = entry.key == selectedKey,
+                        onClick = { onPick(entry.key) },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.edit_choice_cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun PickerRow(
     label: String,
-    value: Long?,
-    onValueChange: (Long?) -> Unit,
+    trailing: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .semantics { role = Role.Button }
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * 一行「点开选择」。
+ *
+ * 与 [DateRow] 同构：整行是按钮，右侧有值时出现 ×。
+ * 禁用时不用 `clickable(enabled = false)` 而是干脆不挂 `clickable`——
+ * 后者会保留涟漪反馈，用户以为点到了只是没反应。
+ */
+@Composable
+private fun ChoiceRow(
+    label: String,
+    value: String?,
+    placeholder: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onClear: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    var showPicker by rememberSaveable { mutableStateOf(false) }
-    val zone = remember { ZoneId.systemDefault() }
-    val formatter = remember(zone) { DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.getDefault()) }
-
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .semantics { role = Role.Button }
-            .clickable { showPicker = true }
+            .then(
+                if (enabled) {
+                    Modifier
+                        .semantics { role = Role.Button }
+                        .clickable(onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -414,24 +532,21 @@ private fun DateRow(
         )
 
         Text(
-            text = value?.let { millis ->
-                // 用本地日期格式化，不用 Instant.toString：后者带 T 和 Z
-                formatter.format(Instant.ofEpochMilli(millis).atZone(zone).toLocalDate())
-            } ?: stringResource(R.string.edit_date_unset),
+            text = value ?: placeholder,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (value == null) {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-            } else {
-                MaterialTheme.colorScheme.onSurface
+            color = when {
+                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                value == null -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                else -> MaterialTheme.colorScheme.onSurface
             },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
 
-        if (value != null) {
+        if (onClear != null) {
             IconButton(
-                onClick = { onValueChange(null) },
+                onClick = onClear,
                 modifier = Modifier.size(40.dp),
             ) {
                 Icon(
@@ -441,42 +556,6 @@ private fun DateRow(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-    }
-
-    if (showPicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = value?.let { CalendarDate.toDatePickerMillis(it, zone) },
-        )
-
-        DatePickerDialog(
-            onDismissRequest = { showPicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        // 只在用户真的点了确定时才写回：取消不该改动表单
-                        pickerState.selectedDateMillis?.let {
-                            onValueChange(CalendarDate.fromDatePickerMillis(it, zone))
-                        }
-                        showPicker = false
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.edit_date_confirm),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) {
-                    Text(
-                        text = stringResource(R.string.edit_date_cancel),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            },
-        ) {
-            DatePicker(state = pickerState)
         }
     }
 }

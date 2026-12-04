@@ -61,12 +61,14 @@ interface PhotoRepository {
     suspend fun deletePhoto(photoId: Long, deleteOriginalFile: Boolean): FileDeletionOutcome
 
     /**
-     * 覆盖档案里用户可编辑的五个字段（D39）。
+     * 覆盖档案里用户可编辑的字段（D39 五个文本/日期字段，D40 补胶卷与帧号）。
      *
-     * 只写 `title` / `note` / `shotAt` / `developedAt` / `locationText`。关联字段
-     * （胶卷、相机、帧号）不在本方法的契约内——本阶段没有可选的卷与设备（D39）。
+     * 写 `title` / `note` / `shotAt` / `developedAt` / `locationText`，以及关联三列
+     * `filmRollId` / `frameId` / `frameNo`。`cameraId` 仍不在本方法的契约内——
+     * `camera_devices` 是空表，没有建相机功能（D40）。
      *
-     * [profile] 必须已经归一化（空串转 null、已 trim）。归一化与校验由
+     * [profile] 必须已经归一化（空串转 null、已 trim），并且关联三列已经过
+     * 「帧号必须有卷」「帧号必须属于该卷」的校验。归一化与校验由
      * `UpdatePhotoProfileUseCase` 负责，这一层不重复做。
      *
      * @return false 表示目标记录已不存在。用布尔值而不是抛异常：

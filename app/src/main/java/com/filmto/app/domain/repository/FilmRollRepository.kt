@@ -1,15 +1,57 @@
 package com.filmto.app.domain.repository
 
+import com.filmto.app.domain.model.FilmRollSummary
+import com.filmto.app.domain.model.FrameOption
+import com.filmto.app.domain.model.RollCreation
+import com.filmto.app.domain.model.RollPersistResult
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 胶卷的读取契约。
+ * 胶卷的读取与写入契约。
  *
- * 目前只有首页统计需要的"已拍摄卷数"，不预置列表、详情等尚无调用方的方法——
- * 空实现的接口比没有接口更难维护，因为它会让人误以为能力已经具备。
+ * ## 为什么型号不单独开一个 Repository
+ *
+ * `film_stocks` 是"资料表"，目前唯一的使用方就是建卷（选型号或新建型号）。
+ * 单独开一个 `FilmStockRepository` 只会让建卷变成"先查型号 → 再建卷"两步，
+ * 而这两步之间没有任何事务保护。**型号与卷必须在同一个事务里落库**，
+ * 所以入口放在这里，实现里用 `withTransaction` 包住。
+ *
+ * 等将来做独立的型号库页面（编辑 ISO、删除型号、看某型号买过几卷）时再拆出去——
+ * 那时它才真的有独立生命周期的使用方。
  */
 interface FilmRollRepository {
 
     /** 已开始拍摄的胶卷数（状态不为"未开始"）。 */
     fun observeShotRollCount(): Flow<Int>
+
+    /** 胶卷列表，按装卷日期倒序（未填装卷日期的按创建时间）。 */
+    fun observeRolls(): Flow<List<FilmRollSummary>>
+
+    /**
+     * 某一卷的帧选择项，按帧号升序。
+     *
+     * @param rollId 目标卷。编辑页换卷时要重新订阅。
+     */
+    fun observeFrameOptions(rollId: Long): Flow<List<FrameOption>>
+
+    /**
+     * 建卷：查或建型号 → 建卷 → 批量生成整卷的帧，**三步在同一个事务里**。
+     *
+     * 三步必须原子：如果型号建好、卷也建好、但帧插入失败，这一卷就变成"有卷无帧"，
+     * 而 `frame_records` 的唯一约束让补救只能靠"逐帧判断存在吗"重新补齐——
+     * 那正是 D40 要避免的复杂度。
+     *
+     * @return [RollPersistResult.StockConflict] 表示型号已存在但属性不一致，
+     *   这时**什么都没写**，卷与帧都不会被创建。
+     */
+    suspend fun createRoll(creation: RollCreation): RollPersistResult
+
+    /**
+     * 按「卷 + 帧号」定位一条帧。
+     *
+     * 保存照片档案时用它把用户选的帧号翻译成 `frameId`，并校验该帧确实属于这一卷。
+     * 返回 null 表示这一卷没有这个帧号——说明选择器给了一个不属于该卷的值，
+     * 属于非法状态，不能被静默接受。
+     */
+    suspend fun findFrame(rollId: Long, frameNo: Int): FrameOption?
 }

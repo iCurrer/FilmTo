@@ -40,6 +40,8 @@ fun PhotoProfileError.messageRes(): Int = when (this) {
     PhotoProfileError.LOCATION_TOO_LONG -> R.string.edit_error_location_too_long
     PhotoProfileError.SHOT_AT_IN_FUTURE -> R.string.edit_error_shot_at_future
     PhotoProfileError.DEVELOPED_BEFORE_SHOT -> R.string.edit_error_developed_before_shot
+    PhotoProfileError.FRAME_WITHOUT_ROLL -> R.string.edit_error_frame_without_roll
+    PhotoProfileError.FRAME_NOT_IN_ROLL -> R.string.edit_error_frame_not_in_roll
 }
 
 /**
@@ -54,4 +56,6 @@ fun PhotoProfileError.messageArg(): Int? = when (this) {
     PhotoProfileError.LOCATION_TOO_LONG -> PhotoProfileLimits.MAX_LOCATION_LENGTH
     PhotoProfileError.SHOT_AT_IN_FUTURE -> null
     PhotoProfileError.DEVELOPED_BEFORE_SHOT -> null
+    PhotoProfileError.FRAME_WITHOUT_ROLL -> null
+    PhotoProfileError.FRAME_NOT_IN_ROLL -> null
 }

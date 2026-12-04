@@ -95,6 +95,8 @@ private const val MAX_IMPORT_ITEMS = 30
  *   [HomeEvent]：ViewModel 不该知道路由，否则它就得持有一个"页面去哪"的知识，
  *   而这个知识只有 `FilmtoApp` 才知道。
  * @param onOpenSettings 打开设置页。同理走参数。
+ * @param onOpenFilm 打开胶卷列表（D40）。Dock 第二个入口自此有了落点，
+ *   不再是弹一句「后续版本接入」。
  */
 @Composable
 fun HomeScreen(
@@ -102,6 +104,7 @@ fun HomeScreen(
     onEvent: (HomeEvent) -> Unit,
     onPhotoClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenFilm: () -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
@@ -258,7 +261,17 @@ fun HomeScreen(
 
         FilmtoDock(
             selected = HomeTab.HOME,
-            onSelect = { tab -> onEvent(HomeEvent.TabSelect(tab)) },
+            // 导航分流在这一层而不是 ViewModel：Dock 的三个入口里只有「更多」还没落点，
+            // 另外两个的目标页面由宿主（FilmtoApp）决定，ViewModel 不该知道
+            onSelect = { tab ->
+                when (tab) {
+                    HomeTab.FILM -> onOpenFilm()
+                    // 已经在首页，点自己不做任何事；交给 ViewModel 会弹一句
+                    // 「后续版本接入」，那是在撒谎
+                    HomeTab.HOME -> Unit
+                    HomeTab.MORE -> onEvent(HomeEvent.TabSelect(tab))
+                }
+            },
             glassBackdrop = hazeState,
             interacting = canvasInteracting,
             modifier = Modifier
@@ -311,6 +324,7 @@ private fun HomeScreenEmptyPreview() {
             onEvent = {},
             onPhotoClick = {},
             onOpenSettings = {},
+            onOpenFilm = {},
             snackbarHostState = remember { SnackbarHostState() },
         )
     }
@@ -374,6 +388,7 @@ private fun HomeScreenContentPreview() {
             onEvent = {},
             onPhotoClick = {},
             onOpenSettings = {},
+            onOpenFilm = {},
             snackbarHostState = remember { SnackbarHostState() },
         )
     }

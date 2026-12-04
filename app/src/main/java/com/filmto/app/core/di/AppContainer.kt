@@ -11,8 +11,10 @@ import com.filmto.app.domain.repository.CameraRepository
 import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.repository.PhotoRepository
 import com.filmto.app.domain.repository.SettingsRepository
+import com.filmto.app.domain.usecase.CreateFilmRollUseCase
 import com.filmto.app.domain.usecase.DeletePhotoUseCase
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
+import com.filmto.app.domain.usecase.ObserveFilmRollsUseCase
 import com.filmto.app.domain.usecase.ObserveHomeFeedUseCase
 import com.filmto.app.domain.usecase.ObservePhotoDetailUseCase
 import com.filmto.app.domain.usecase.UpdatePhotoProfileUseCase
@@ -70,7 +72,12 @@ class AppContainer(context: Context) {
     }
 
     val filmRollRepository: FilmRollRepository by lazy {
-        OfflineFilmRollRepository(filmRollDao = database.filmRollDao())
+        OfflineFilmRollRepository(
+            database = database,
+            filmRollDao = database.filmRollDao(),
+            filmStockDao = database.filmStockDao(),
+            frameRecordDao = database.frameRecordDao(),
+        )
     }
 
     val cameraRepository: CameraRepository by lazy {
@@ -112,7 +119,18 @@ class AppContainer(context: Context) {
      * 两个参数存在只是为了让单测固定时区与时刻，生产装配不关心它们。
      */
     val updatePhotoProfileUseCase: UpdatePhotoProfileUseCase by lazy {
-        UpdatePhotoProfileUseCase(photos = photoRepository)
+        UpdatePhotoProfileUseCase(
+            photos = photoRepository,
+            rolls = filmRollRepository,
+        )
+    }
+
+    val createFilmRollUseCase: CreateFilmRollUseCase by lazy {
+        CreateFilmRollUseCase(rolls = filmRollRepository)
+    }
+
+    val observeFilmRollsUseCase: ObserveFilmRollsUseCase by lazy {
+        ObserveFilmRollsUseCase(rolls = filmRollRepository)
     }
 
     /** 进程终止时释放长生命周期资源，避免协程泄漏。 */

@@ -83,14 +83,15 @@ interface PhotoRecordDao {
     suspend fun markPrimary(id: Long, updatedAt: Long)
 
     /**
-     * 覆盖档案里用户可编辑的五个字段（D39）。
+     * 覆盖档案里用户可编辑的字段（D39 五个文本/日期字段，D40 补关联三列）。
      *
      * **不用 `@Update(entity)`**：那要先读出实体、改完再整行写回，而读与写之间
      * `isPrimaryForFrame` / `frameId` / `assetId` 都可能被删除补位、导入关联等
-     * 并发操作改掉，整行写回会把它们覆盖回旧值。只写这五列，其余列一律不碰。
+     * 并发操作改掉，整行写回会把它们覆盖回旧值。只写下面这几列，其余列一律不碰。
      *
-     * 关联字段（`filmRollId` / `cameraId` / `frameId` / `frameNo`）不在本方法内：
-     * 本阶段没有建卷与建相机功能，两张表都是空的，选择器没有可选项（D39）。
+     * 关联三列（`filmRollId` / `frameId` / `frameNo`）由 `UpdatePhotoProfileUseCase`
+     * 校验后传入：帧号必须属于该卷，且 `frameId` 与 `frameNo` 同进同退。
+     * `cameraId` 仍不在本方法内——`camera_devices` 是空表，没有建相机功能（D40）。
      *
      * @return 受影响行数。0 表示记录已不存在（并发删除），上层据此提示而不是假装成功。
      */
@@ -102,6 +103,9 @@ interface PhotoRecordDao {
             shotAt = :shotAt,
             developedAt = :developedAt,
             locationText = :locationText,
+            filmRollId = :filmRollId,
+            frameId = :frameId,
+            frameNo = :frameNo,
             updatedAt = :updatedAt
         WHERE id = :id
         """,
@@ -113,6 +117,9 @@ interface PhotoRecordDao {
         shotAt: Long?,
         developedAt: Long?,
         locationText: String?,
+        filmRollId: Long?,
+        frameId: Long?,
+        frameNo: Int?,
         updatedAt: Long,
     ): Int
 

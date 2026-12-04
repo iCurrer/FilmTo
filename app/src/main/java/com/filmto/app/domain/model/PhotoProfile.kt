@@ -16,6 +16,20 @@ data class PhotoProfileDraft(
     val shotAt: Long? = null,
     val developedAt: Long? = null,
     val locationText: String? = null,
+    /**
+     * 所属胶卷。null 表示这张照片独立存在（历史补档、数码片），是合法状态。
+     *
+     * 与 [frameNo] 是一对：填了帧号就必须有卷，反之不成立——用户可以先挂卷
+     * 再考虑挂哪一帧。
+     */
+    val filmRollId: Long? = null,
+    /**
+     * 胶卷帧号（1 起的编号，不是 `frame_records.id`）。
+     *
+     * 传的是**帧号**而不是帧 id：编辑页的选择器按帧号展示，
+     * 由 UseCase 负责把它翻译成 `frameId` 并校验该帧确实属于 [filmRollId]。
+     */
+    val frameNo: Int? = null,
 )
 
 /**
@@ -32,6 +46,22 @@ data class PhotoProfile(
     val shotAt: Long?,
     val developedAt: Long?,
     val locationText: String?,
+    /**
+     * 所属胶卷（D40）。三个关联列必须**同进同退**：
+     *
+     * - 都不为 null：照片挂到某一卷的某一帧，`frameId` 是强关联（DATA_MODEL §2 C1），
+     *   详情页的曝光参数从 `frame_records` 取；
+     * - 全为 null：独立照片，合法；
+     * - 有 `filmRollId` 但 `frameId` / `frameNo` 为 null：只挂了卷没挂帧，合法
+     *   （用户记得是这卷拍的，但不记得第几张）。
+     *
+     * 「有 `frameNo` 没有 `filmRollId`」**不是**合法组合，由 UseCase 拦下——
+     * 数据库层没有任何约束阻止它，这种非法态一旦落库，详情页会显示一个
+     * 永远点不开的帧号。
+     */
+    val filmRollId: Long?,
+    val frameId: Long?,
+    val frameNo: Int?,
 )
 
 /**
@@ -79,6 +109,24 @@ enum class PhotoProfileError {
 
     /** 冲洗日期早于拍摄日期。逻辑上不可能，属于确定性错误而非「记不清」。 */
     DEVELOPED_BEFORE_SHOT,
+
+    /**
+     * 填了帧号但没选胶卷（D40）。
+     *
+     * 「有帧号却没有胶卷」是数据模型里明令禁止的非法态（PRD F1），
+     * 但数据库层没有任何约束能阻止它——`frameNo` 与 `filmRollId` 是两个独立可空列。
+     * 所以拦在校验里，这是唯一的防线。
+     */
+    FRAME_WITHOUT_ROLL,
+
+    /**
+     * 帧号不属于所选胶卷（D40）。
+     *
+     * 正常路径不会出现：选择器给的帧一定来自该卷。走到这里说明有 bug
+     * （比如切换卷时没清空旧帧号），拦下来比让它落库更安全——
+     * 落库后详情页会显示"第 42 帧"而那一卷只有 36 帧。
+     */
+    FRAME_NOT_IN_ROLL,
 }
 
 /**

@@ -9,6 +9,7 @@ import com.filmto.app.data.local.dao.AlbumDao
 import com.filmto.app.data.local.dao.CameraDeviceDao
 import com.filmto.app.data.local.dao.FilmRollDao
 import com.filmto.app.data.local.dao.FilmStockDao
+import com.filmto.app.data.local.dao.FrameRecordDao
 import com.filmto.app.data.local.dao.PhotoAssetDao
 import com.filmto.app.data.local.dao.PhotoRecordDao
 import com.filmto.app.data.local.entity.AlbumEntity
@@ -64,6 +65,9 @@ abstract class FilmtoDatabase : RoomDatabase() {
     abstract fun filmStockDao(): FilmStockDao
 
     abstract fun filmRollDao(): FilmRollDao
+
+    /** 帧记录（D40）。建卷时按标称张数一次生成整卷的帧，之后挂照片只挑不建。 */
+    abstract fun frameRecordDao(): FrameRecordDao
 
     abstract fun cameraDeviceDao(): CameraDeviceDao
 
