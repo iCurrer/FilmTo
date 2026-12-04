@@ -15,6 +15,7 @@ import com.filmto.app.domain.usecase.DeletePhotoUseCase
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
 import com.filmto.app.domain.usecase.ObserveHomeFeedUseCase
 import com.filmto.app.domain.usecase.ObservePhotoDetailUseCase
+import com.filmto.app.domain.usecase.UpdatePhotoProfileUseCase
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +105,14 @@ class AppContainer(context: Context) {
 
     val deletePhotoUseCase: DeletePhotoUseCase by lazy {
         DeletePhotoUseCase(photoRepository = photoRepository)
+    }
+
+    /**
+     * 不传 `zone` / `now` 参数，走 UseCase 的默认值（系统时区 + 系统时钟）。
+     * 两个参数存在只是为了让单测固定时区与时刻，生产装配不关心它们。
+     */
+    val updatePhotoProfileUseCase: UpdatePhotoProfileUseCase by lazy {
+        UpdatePhotoProfileUseCase(photos = photoRepository)
     }
 
     /** 进程终止时释放长生命周期资源，避免协程泄漏。 */

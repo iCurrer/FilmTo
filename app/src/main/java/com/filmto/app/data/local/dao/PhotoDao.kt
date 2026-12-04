@@ -83,6 +83,40 @@ interface PhotoRecordDao {
     suspend fun markPrimary(id: Long, updatedAt: Long)
 
     /**
+     * 覆盖档案里用户可编辑的五个字段（D39）。
+     *
+     * **不用 `@Update(entity)`**：那要先读出实体、改完再整行写回，而读与写之间
+     * `isPrimaryForFrame` / `frameId` / `assetId` 都可能被删除补位、导入关联等
+     * 并发操作改掉，整行写回会把它们覆盖回旧值。只写这五列，其余列一律不碰。
+     *
+     * 关联字段（`filmRollId` / `cameraId` / `frameId` / `frameNo`）不在本方法内：
+     * 本阶段没有建卷与建相机功能，两张表都是空的，选择器没有可选项（D39）。
+     *
+     * @return 受影响行数。0 表示记录已不存在（并发删除），上层据此提示而不是假装成功。
+     */
+    @Query(
+        """
+        UPDATE photo_records
+        SET title = :title,
+            note = :note,
+            shotAt = :shotAt,
+            developedAt = :developedAt,
+            locationText = :locationText,
+            updatedAt = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateProfile(
+        id: Long,
+        title: String?,
+        note: String?,
+        shotAt: Long?,
+        developedAt: Long?,
+        locationText: String?,
+        updatedAt: Long,
+    ): Int
+
+    /**
      * 首页「照片总数」。
      *
      * 只统计主版本（含未关联帧的独立照片）：一帧挂多张扫描图时，用户心理上仍然只有"一张照片"，

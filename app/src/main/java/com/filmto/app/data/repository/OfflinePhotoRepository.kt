@@ -15,6 +15,7 @@ import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoDetail
+import com.filmto.app.domain.model.PhotoProfile
 import com.filmto.app.domain.repository.PhotoRepository
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -129,6 +130,28 @@ class OfflinePhotoRepository(
             failedCount = failedCount,
         )
     }
+
+    /**
+     * 覆盖五个可编辑字段（D39）。
+     *
+     * 走单条 UPDATE 而不是「读实体 → 改字段 → `@Update` 整行写回」：
+     * 读与写之间 `isPrimaryForFrame`、`frameId`、`assetId` 都可能被导入关联或
+     * 删除补位改掉，整行写回会把它们覆盖回旧值，等于静默撤销了别人的修改。
+     *
+     * 不开事务：单条 UPDATE 本身是原子的，外面再包一层事务只是多一次 begin/commit。
+     */
+    override suspend fun updateProfile(photoId: Long, profile: PhotoProfile): Boolean =
+        withContext(Dispatchers.IO) {
+            photoRecordDao.updateProfile(
+                id = photoId,
+                title = profile.title,
+                note = profile.note,
+                shotAt = profile.shotAt,
+                developedAt = profile.developedAt,
+                locationText = profile.locationText,
+                updatedAt = System.currentTimeMillis(),
+            ) > 0
+        }
 
     /**
      * 删除一条照片档案（D38）。

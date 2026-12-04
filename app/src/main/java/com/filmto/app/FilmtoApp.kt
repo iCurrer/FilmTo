@@ -17,6 +17,11 @@ import com.filmto.app.core.di.AppContainer
 import com.filmto.app.feature.detail.PhotoDetailEffect
 import com.filmto.app.feature.detail.PhotoDetailScreen
 import com.filmto.app.feature.detail.PhotoDetailViewModel
+import com.filmto.app.feature.edit.PhotoEditEffect
+import com.filmto.app.feature.edit.PhotoEditScreen
+import com.filmto.app.feature.edit.PhotoEditViewModel
+import com.filmto.app.feature.edit.messageArg
+import com.filmto.app.feature.edit.messageRes
 import com.filmto.app.feature.home.HomeEffect
 import com.filmto.app.feature.home.HomeScreen
 import com.filmto.app.feature.home.HomeViewModel
@@ -52,6 +57,16 @@ fun FilmtoApp() {
                 container = container,
                 photoId = openedPhotoId,
                 onBack = { route = ROUTE_HOME },
+                onEdit = { route = ROUTE_PHOTO_EDIT },
+            )
+        }
+
+        // 编辑页的返回目标是详情页，不是首页：用户从详情进来，退出就该回到原处
+        ROUTE_PHOTO_EDIT -> stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_EDIT$openedPhotoId") {
+            PhotoEditRoute(
+                container = container,
+                photoId = openedPhotoId,
+                onBack = { route = ROUTE_PHOTO_DETAIL },
             )
         }
 
@@ -139,6 +154,7 @@ private fun PhotoDetailRoute(
     container: AppContainer,
     photoId: Long,
     onBack: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     // 单实例 + open(photoId)：不要给每张照片一个独立 key。`viewModel(key = ...)` 创建的实例
     // 会一直留在 Activity 的 ViewModelStore 里，看过的每张照片都会留下一条 Room 观察（D21）
@@ -175,7 +191,82 @@ private fun PhotoDetailRoute(
         onBack = onBack,
         onRetry = detailViewModel::onRetry,
         onDelete = detailViewModel::deletePhoto,
+        onEdit = onEdit,
         isDeleting = isDeleting,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * 编辑页路由。
+ *
+ * 与详情页一样是单实例 + `open(photoId)`：`viewModel(key = ...)` 会为每张照片
+ * 留下一个实例和一条 Room 观察，浏览几十张后就变成实打实的泄漏（D21）。
+ *
+ * `leave()` 在两处调用——保存成功与退出页面。它是「本次编辑会话结束」的信号，
+ * 少了它，下次进来会看到上次的残留表单（见 [PhotoEditViewModel] 的注释）。
+ */
+@Composable
+private fun PhotoEditRoute(
+    container: AppContainer,
+    photoId: Long,
+    onBack: () -> Unit,
+) {
+    val editViewModel: PhotoEditViewModel = viewModel(factory = PhotoEditViewModel.factory(container))
+    val editState by editViewModel.uiState.collectAsStateWithLifecycle()
+    val isSaving by editViewModel.isSaving.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    LaunchedEffect(photoId) { editViewModel.open(photoId) }
+
+    LaunchedEffect(editViewModel, resources) {
+        editViewModel.effects.collect { effect ->
+            when (effect) {
+                // 保存成功直接退回详情页：那边由 Room 的 Flow 自己刷新，不需要额外通知。
+                // 不在这里弹「已保存」——Snackbar 会跟着当前页面一起消失，等于没弹
+                PhotoEditEffect.Saved -> {
+                    editViewModel.leave()
+                    onBack()
+                }
+
+                // 记录在编辑期间被删掉：留在这个页面上没有可保存的对象，只能返回
+                PhotoEditEffect.PhotoGone -> {
+                    editViewModel.leave()
+                    onBack()
+                }
+
+                is PhotoEditEffect.Invalid -> {
+                    val arg = effect.error.messageArg()
+                    val message = if (arg != null) {
+                        resources.getString(effect.error.messageRes(), arg)
+                    } else {
+                        resources.getString(effect.error.messageRes())
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
+
+                PhotoEditEffect.SaveFailed ->
+                    snackbarHostState.showSnackbar(resources.getString(R.string.edit_save_failed))
+            }
+        }
+    }
+
+    PhotoEditScreen(
+        state = editState,
+        onBack = {
+            editViewModel.leave()
+            onBack()
+        },
+        onTitleChange = editViewModel::onTitleChange,
+        onNoteChange = editViewModel::onNoteChange,
+        onLocationChange = editViewModel::onLocationChange,
+        onShotAtChange = editViewModel::onShotAtChange,
+        onDevelopedAtChange = editViewModel::onDevelopedAtChange,
+        onSave = editViewModel::save,
+        onRetry = editViewModel::retry,
+        isSaving = isSaving,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -198,3 +289,4 @@ private fun rememberContainer(): AppContainer {
 private const val ROUTE_HOME = "home"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_PHOTO_DETAIL = "photo-detail-"
+private const val ROUTE_PHOTO_EDIT = "photo-edit-"

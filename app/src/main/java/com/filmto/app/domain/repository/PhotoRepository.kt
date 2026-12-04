@@ -4,6 +4,7 @@ import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoDetail
+import com.filmto.app.domain.model.PhotoProfile
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -58,4 +59,18 @@ interface PhotoRepository {
      *   **默认语义是保留**：档案类产品的承诺是"记录不丢"（DATA_MODEL §6）。
      */
     suspend fun deletePhoto(photoId: Long, deleteOriginalFile: Boolean): FileDeletionOutcome
+
+    /**
+     * 覆盖档案里用户可编辑的五个字段（D39）。
+     *
+     * 只写 `title` / `note` / `shotAt` / `developedAt` / `locationText`。关联字段
+     * （胶卷、相机、帧号）不在本方法的契约内——本阶段没有可选的卷与设备（D39）。
+     *
+     * [profile] 必须已经归一化（空串转 null、已 trim）。归一化与校验由
+     * `UpdatePhotoProfileUseCase` 负责，这一层不重复做。
+     *
+     * @return false 表示目标记录已不存在。用布尔值而不是抛异常：
+     *   编辑期间被别人删掉是正常的并发结果，不是错误。
+     */
+    suspend fun updateProfile(photoId: Long, profile: PhotoProfile): Boolean
 }

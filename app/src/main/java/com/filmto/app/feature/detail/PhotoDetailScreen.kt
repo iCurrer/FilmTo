@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -82,6 +83,7 @@ import kotlinx.coroutines.withContext
  *
  * @param onDelete 确认删除后的回调，参数表示是否同时删除应用内原始图片副本（D38）。
  *   删除本身由 ViewModel 执行，本页只负责采集用户意图并展示结果。
+ * @param onEdit 进入档案编辑页（D39）。与删除一样只在 [PhotoDetailUiState.Content] 下可用。
  * @param isDeleting 删除进行中：禁用入口并换成进度圈，避免连点产生第二次删除请求。
  */
 @Composable
@@ -90,6 +92,7 @@ fun PhotoDetailScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onDelete: (deleteOriginalFile: Boolean) -> Unit,
+    onEdit: () -> Unit,
     modifier: Modifier = Modifier,
     isDeleting: Boolean = false,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -114,9 +117,11 @@ fun PhotoDetailScreen(
                 title = (state as? PhotoDetailUiState.Content)?.detail?.title,
                 onBack = onBack,
                 actions = {
-                    // 只有真有档案时才有东西可删；NotFound / Failed 下不显示删除入口，
+                    // 只有真有档案时才有东西可删可改；NotFound / Failed 下不显示这两个入口，
                     // 否则用户会对着一片空白点删除
                     if (state is PhotoDetailUiState.Content) {
+                        // 编辑在左、删除在右：破坏性动作靠边，与系统级「更多」菜单的排序一致
+                        EditAction(onClick = onEdit)
                         DeleteAction(
                             isDeleting = isDeleting,
                             onClick = { showDeleteDialog = true },
@@ -170,6 +175,27 @@ fun PhotoDetailScreen(
                 showDeleteDialog = false
                 onDelete(deleteOriginalFile)
             },
+        )
+    }
+}
+
+/**
+ * 顶栏的编辑入口（D39）。
+ *
+ * 用 `Outlined.Edit` 与删除图标保持同一套线性语言。没有加文字标签：
+ * 顶栏右侧空间在窄屏上只够两个 48dp 触控区，加字会把标题挤成省略号。
+ */
+@Composable
+private fun EditAction(onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(48.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Edit,
+            contentDescription = stringResource(R.string.edit_title),
+            modifier = Modifier.size(24.dp),
+            tint = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -618,6 +644,7 @@ private fun PhotoDetailContentPreview() {
             onBack = {},
             onRetry = {},
             onDelete = {},
+            onEdit = {},
         )
     }
 }
@@ -656,6 +683,7 @@ private fun PhotoDetailBarePreview() {
             onBack = {},
             onRetry = {},
             onDelete = {},
+            onEdit = {},
         )
     }
 }

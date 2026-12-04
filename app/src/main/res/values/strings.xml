@@ -87,6 +87,39 @@
     <!-- 档案已删、文件没删：必须说明"还剩什么"，否则用户以为文件也清了 -->
     <string name="detail_delete_file_failed">档案已删除，但图片文件未能清理，可在文件管理器中手动删除</string>
 
+    <!-- 档案编辑（D39）：只有五个字段可写，关联字段等胶卷功能上线后再接 -->
+    <string name="edit_title">编辑档案</string>
+    <string name="edit_loading_a11y">正在读取档案</string>
+    <string name="edit_action_save">保存</string>
+    <string name="edit_saving">正在保存</string>
+    <string name="edit_field_title">标题</string>
+    <string name="edit_field_title_hint">给这张照片起个名字</string>
+    <string name="edit_field_note">备注</string>
+    <string name="edit_field_note_hint">当时在想什么、为什么按下快门</string>
+    <string name="edit_field_shot_at">拍摄日期</string>
+    <string name="edit_field_developed_at">冲洗日期</string>
+    <string name="edit_field_location">拍摄地点</string>
+    <string name="edit_field_location_hint">城市、街区或具体地点</string>
+    <string name="edit_date_unset">未填写</string>
+    <string name="edit_date_clear">清除日期</string>
+    <string name="edit_date_confirm">确定</string>
+    <string name="edit_date_cancel">取消</string>
+    <string name="edit_discard_title">放弃修改？</string>
+    <string name="edit_discard_message">还没保存的内容会丢失</string>
+    <string name="edit_discard_confirm">放弃</string>
+    <string name="edit_discard_cancel">继续编辑</string>
+    <string name="edit_save_failed">保存失败，请重试</string>
+    <string name="edit_photo_gone">这张照片已被删除</string>
+    <!-- 编辑页的返回目标是详情页，不是首页，所以不能复用详情页那句「返回首页继续浏览」 -->
+    <string name="edit_photo_gone_description">这条档案可能已从另一处删除，返回详情页继续</string>
+    <string name="edit_error_title_too_long">标题最多 %1$d 个字</string>
+    <string name="edit_error_note_too_long">备注最多 %1$d 个字</string>
+    <string name="edit_error_location_too_long">地点最多 %1$d 个字</string>
+    <string name="edit_error_shot_at_future">拍摄日期不能晚于今天</string>
+    <string name="edit_error_developed_before_shot">冲洗日期不能早于拍摄日期</string>
+    <!-- 说明字段边界，避免用户以为这里能改胶卷和帧号 -->
+    <string name="edit_scope_hint">胶卷、设备与帧号由胶卷功能维护，暂不在此编辑</string>
+
     <!-- 设置 -->
     <string name="settings_title">设置</string>
     <string name="settings_back">返回</string>
