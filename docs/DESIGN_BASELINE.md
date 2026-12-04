@@ -612,7 +612,9 @@ Dock 第二个入口的落点。三个页面：**胶卷库（一级）**、新�
 
 ### 13.3 型号选择 Sheet
 
-`ModalBottomSheet`，高度 `fillMaxHeight(0.92f)` + `imePadding`。
+`ModalBottomSheet`，高度 `fillMaxHeight(0.92f)` + `imePadding`，**`sheetGesturesEnabled = false`**。
+
+**必须关闭拖拽手势（D44）**：这个 Sheet 是全高、内容是可滚动的 `LazyColumn`，且开了 `skipPartiallyExpanded`。列表滚到顶后剩余位移会交给 Sheet，而中间锚点不存在，导致偏移量在「拖动 / 回弹 / 判隐藏」之间逐帧反复跳——表现为上滑时弹窗整体高频震颤。遮罩透明度按 Sheet 偏移插值，所以看起来是「整个窗口在抖」。**手势与列表滚动只能保一个，本页保列表**。关闭路径为点遮罩 / 系统返回键 / `onDismissRequest`。真要恢复下拉关闭，前提是高度改为显式像素高度并重设 `positionalThreshold`，且必须真机验证。
 
 | 区块 | 规格 |
 | --- | --- |
@@ -634,7 +636,7 @@ Dock 第二个入口的落点。三个页面：**胶卷库（一级）**、新�
 
 ### 13.4 相机选择 Sheet
 
-`ModalBottomSheet`，高度 `0.7f`。
+`ModalBottomSheet`，高度 `0.7f`，同样 **`sheetGesturesEnabled = false`**（理由同 §13.3，D44）。
 
 - **有设备**：列表（名字 + 选中勾）+ 「添加相机」+ 底部「这一卷先不选」
 - **空表**：标题「还没有相机设备」+ 说明 + 「添加相机」主按钮
