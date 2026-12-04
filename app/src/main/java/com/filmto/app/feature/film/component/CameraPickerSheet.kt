@@ -55,6 +55,12 @@ import com.filmto.app.domain.model.CameraDevice
  *
  * 需求明确"允许暂时为空"。所以底部常驻一个「这一卷先不选」，
  * 而不是靠 × 清除——清除只在"已经选了"时才有意义，跳过在两种状态下都成立。
+ *
+ * ## 同样禁用拖拽手势
+ *
+ * 与 `FilmStockPickerSheet` 是同一缺陷类：全高（这里是 0.7）Sheet 内嵌
+ * `LazyColumn`，列表滚到顶后位移会交给 Sheet，与 `skipPartiallyExpanded`
+ * 叠加成锚点反复切换。改回默认值会让上滑抖动复现，理由详见该文件顶部 KDoc。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +78,8 @@ fun CameraPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        // 见文件顶部 KDoc：全高 Sheet 内嵌 LazyColumn 时，拖拽与列表滚动互斥。
+        sheetGesturesEnabled = false,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(

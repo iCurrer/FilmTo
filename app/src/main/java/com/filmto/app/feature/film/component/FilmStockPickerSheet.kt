@@ -83,6 +83,22 @@ import com.filmto.app.domain.model.filterFilmStocks
  *
  * 用户手填的型号 `filmType` 一律 `UNKNOWN`。从品牌型号猜"彩色/黑白"会猜错，
  * 而猜错的后果是整卷的色彩描述错误——比诚实的"未标注"严重得多。
+ *
+ * ## 为什么禁用 Sheet 的拖拽手势（`sheetGesturesEnabled = false`）
+ *
+ * 这个 Sheet 是 92% 全高、内容是一个 `LazyColumn`，两条滚动通道会打架：
+ * 列表滚到顶部后，剩余位移交给 Sheet 自己，而 `skipPartiallyExpanded = true`
+ * 取消了中间锚点——只剩「展开」与「隐藏」两个位置，位移一进入 Sheet 就开始在
+ * 「被拖动 / 回弹 / 判隐藏」之间反复切换锚点。表现出来是列表上滑时弹窗整体高频震颤，
+ * 连遮罩都在闪（遮罩透明度按 Sheet 偏移插值，看起来像整个窗口在抖）。
+ *
+ * **这是「全高 Sheet + 内部可滚动列表」的固有冲突，手势与列表滚动只能保一个。**
+ * 保留列表滚动，关闭拖拽；关闭路径仍有三条：点遮罩、系统返回键、
+ * `onDismissRequest`（由建卷页把 `showStockPicker` 置 false）。
+ *
+ * 不要为了"手感"把 `sheetGesturesEnabled` 改回默认值——症状会原样回来。
+ * 若将来确实要恢复下拉关闭，前提是先把高度从分数填充改为显式像素高度并重设
+ * `positionalThreshold`，且必须真机验证，不能只靠阅读代码。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -112,6 +128,8 @@ fun FilmStockPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        // 见文件顶部 KDoc：全高 Sheet 内嵌 LazyColumn 时，拖拽与列表滚动互斥。
+        sheetGesturesEnabled = false,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
