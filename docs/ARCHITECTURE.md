@@ -87,8 +87,11 @@ class AppContainer(context: Context) {
     val photoImporter: PhotoImporter by lazy { PhotoImporter(appContext, mediaRoot) }
     val transactionRunner: TransactionRunner by lazy { RoomTransactionRunner(database) }
     val photoRepository: PhotoRepository by lazy { OfflinePhotoRepository(...) }
-    // 胶卷仓储也要 mediaRoot：帧网格的缩略图是库里的相对路径，必须在这一层拼成绝对路径（D46）
-    val filmRollRepository: FilmRollRepository by lazy { OfflineFilmRollRepository(..., mediaRoot = mediaRoot) }
+    // 胶卷仓储同样注入 transactions：状态流转要「读行 → 判定 → 带乐观锁写入」同事务（D47）
+    // 并要 mediaRoot：帧网格的缩略图是库里的相对路径，必须在这一层拼成绝对路径（D46）
+    val filmRollRepository: FilmRollRepository by lazy {
+        OfflineFilmRollRepository(transactions = transactionRunner, ..., mediaRoot = mediaRoot)
+    }
 
     val observeHomeFeedUseCase: ObserveHomeFeedUseCase by lazy { ... }
     val importPhotosUseCase: ImportPhotosUseCase by lazy { ... }

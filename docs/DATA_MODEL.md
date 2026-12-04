@@ -82,6 +82,35 @@ CameraDevice ◄──n:1──────────────────�
 | 时间字段联动 | 进入 `DEVELOPING` 要求 `sentAt` 非空；进入 `RETURNED` 要求 `returnedAt` 与 `completedAt` 非空 |
 | 与库存联动 | 创建 FilmRoll 时若选择了 InventoryBatch，扣减与建卷在**同一事务**内，任一失败全部回滚 |
 
+### 5.1 流转的落地口径（D47）
+
+**对外只暴露「推进一格」**：`advanceStatus(rollId, date)`，目标状态由 `current.nextTransition()`
+算。没有 `setStatus(任意状态)` 这种入口——跳级与回退在类型上就不存在，而不是靠调用方自觉。
+
+| 步 | 写入的列 | 日期要求 |
+| --- | --- | --- |
+| `NOT_STARTED → SHOOTING` | 只改 `status` | 无。**不补 `loadedAt`**：点「开始拍摄」时卷可能早装好了，拿今天当装卷日是编记录 |
+| `SHOOTING → SHOT` | 只改 `status` | 无 |
+| `SHOT → DEVELOPING` | `status` + `sentAt` | 必填；不能晚于今天、不能早于 `loadedAt` |
+| `DEVELOPING → RETURNED` | `status` + `returnedAt` + `completedAt` +（`developedAt` 空时）`developedAt` | 必填；不能晚于今天、不能早于 `loadedAt` 与 `sentAt` |
+
+三条实现约束：
+
+1. **判定是纯函数**（`planRollAdvance`），不带时钟、不碰 IO。它接收 `todayStart` 而不是
+   自己读时间，否则「不能是未来」这条规则没法用固定日期测。
+2. **读行、判定、写入必须同事务**。判定依赖当前状态与三个日期；分两次查询的话，
+   读到「已拍完」之后、写入之前另一处可能已推到「冲洗中」，本次写入会再推一格。
+   UPDATE 另带 `AND status = :from` 做乐观锁，条件不命中返回「状态已变」而不是重试——
+   重试等于替用户决定「既然你点了就再往前一格」。
+3. **`developedAt` 只在为空时补成取回日**。这一步必须在算计划时判断，
+   **不能交给 SQL 的 `COALESCE(:值, 原值)`**：`COALESCE` 只在参数为 null 时保留原值，
+   参数有值照样覆盖，等于把用户补录的冲洗日期改成取回日。
+
+**「取回即归档」是刻意的简化**：`completedAt` 的字段语义是「归档完成」，而 MVP 里
+没有独立的归档动作（实质上的归档是导入扫描图，那件事不产生显式标记），所以这一步
+把它写成取回日。将来若做「扫描完成」标记，应由那一步写这一列，**不要给本节的
+前置条件开后门**（放宽成可空会让 `RETURNED` 的判据失效）。
+
 ## 6. 图片存储策略（已定 D12：复制到私有目录）
 
 Photo Picker 返回的是指向系统相册原文件的 URI。两种策略的取舍：

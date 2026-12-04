@@ -14,7 +14,7 @@
 
 - 阶段：**M1 代码实现已闭合，M2 进行中**。口径以 `README.md` / `PRD §8` / 最新 Notion 进度页为准；
   真机与持久化验收证据按实际记录，不因为"M1 闭合"就假定已验收。
-- **已实现**：`data/local`（13 表 + 7 DAO）· `data/media/PhotoImporter`（副本复制、SHA-256 摘要、EXIF 方向校正的缩略图）· `data/repository` 三个实现（按聚合根各一个文件，D37）· `domain`（模型/接口/七个 UseCase）· `feature/home` 首页五区块（标题区、统计条、**双模式照片墙**、FAB、空/错/载入三态；Dock 已于 D43 上移）· `feature/detail` 照片详情（四态 + 拍摄/胶卷/文件分组 + 横竖屏两套版式 + **删除档案**）· `feature/edit` 档案编辑（七个字段：五个自由字段 + **所属胶卷 + 帧号**）· `feature/film` 胶卷库（一级目的地，带状态筛选）/ 新建胶卷 / 胶卷详情（D40 / D42 / D43，D46 起帧格可点、可关联扫描照片）· `core/ui/component` **全局 Dock**（D43）、通用状态组件、顶栏（`onBack` 可空）、状态胶囊、行式表单原子件（D37 / D40）、设置式行与字段图标（D41）、型号选择器与封面资源（D42）· `core/time/CalendarDate` 日历日期时区换算（D39）· `data/media/MediaPaths` 相对路径 → 绝对路径的唯一实现（D46）· Photo Picker 导入链路 · `FilmtoApp.kt` 两级路由 + 全局 Dock 的 shell（D21 / D43）。
+- **已实现**：`data/local`（13 表 + 7 DAO）· `data/media/PhotoImporter`（副本复制、SHA-256 摘要、EXIF 方向校正的缩略图）· `data/repository` 三个实现（按聚合根各一个文件，D37）· `domain`（模型/接口/十一个 UseCase；状态流转**故意不建 UseCase**，规则在纯函数 `planRollAdvance` 里，见 D47）· `feature/home` 首页五区块（标题区、统计条、**双模式照片墙**、FAB、空/错/载入三态；Dock 已于 D43 上移）· `feature/detail` 照片详情（四态 + 拍摄/胶卷/文件分组 + 横竖屏两套版式 + **删除档案**）· `feature/edit` 档案编辑（七个字段：五个自由字段 + **所属胶卷 + 帧号**）· `feature/film` 胶卷库（一级目的地，带**四桶**状态筛选）/ 新建胶卷 / 胶卷详情（D40 / D42 / D43，D46 起帧格可点、可关联扫描照片，D47 起可送洗与取回）· `core/ui/component` **全局 Dock**（D43）、通用状态组件、顶栏（`onBack` 可空）、状态胶囊、行式表单原子件（D37 / D40）、设置式行与字段图标（D41）、型号选择器与封面资源（D42）· `core/time/CalendarDate` 日历日期时区换算（D39）· `data/media/MediaPaths` 相对路径 → 绝对路径的唯一实现（D46）· Photo Picker 导入链路 · `FilmtoApp.kt` 两级路由 + 全局 Dock 的 shell（D21 / D43）。
 - **照片墙是双模式（D29）：普通模式是两列瀑布流，无界模式是四向无限画布。默认普通。** 普通模式用 `LazyVerticalStaggeredGrid`（整齐、可穷尽、**不旋转**）；无界模式用自定义 `Layout` + `pointerInput`，世界几何全在 `core/ui/layout/InfiniteCollageGeometry.kt`（纯函数 + 28 条单测），单张落位在 `CollageGeometry.kt`（10 条单测）。九条铁律：① **尺寸必须先定旋转后包围盒宽，再反解卡片宽高**——反过来必然在某屏宽下压图；② **倾角 = `hash(photoId, 槽位号)`、画幅取原图比例**——照片没有槽位种子的话，复用后每次出现姿态像素级相同，重复一眼看穿；③ **世界单元是「1 张照片」，绝不能改回「一对」（D32）**——成对结构里两张贴死 3dp、组间松开 12dp，眼睛会把它读成两条竖轨，用户已经因此报过一次「还是两列两列地加」；④ **打散靠单元独立抖动，不靠整列平移**——整列摆动本身就在强化竖轨；⑤ **斜向坡必须以本列循环高为正弦周期**——换固定周期会在循环接缝处断裂几十 dp，拖动到那里画面会「错一下」；⑥ **二分定位之后必须再做精确相交判定**——`top` 落在单元间隙时，二分会返回上一个已经结束的单元，视口边缘会多算一整排（实测多一倍）⑦ **可见实例必须带稳定 key（D33）**——`key(instance.instanceKey)`，key 取「两周期 + 列 + 行」的 Long 位域。没有 key 时 Compose 按索引错位复用，跨格一次就有 20 张卡同时换 model。⑧ **量化必须是独立的派生状态（D33）**——`quantize()` 单独一层 `derivedStateOf`，可见性计算依赖量化后的值。把量化写进可见性函数的 lambda 里等于没量化，每帧都要跑完整计算。⑨ **世界种子与画布偏移由首页的 `rememberWorldCanvasState()` 持有，不能放在画布内部（D33）**——画布在模式分支里，切一次模式就离开组合，放里面会连位置带种子一起丢。
 - **照片不裁切是 D26：别再引入比例吸附或 `ContentScale.Crop`。** 卡片比例由原图反解，图片用 `Fit`。要把画幅"凑整齐"就得裁掉画面，等于把胶片档案的原始信息当噪音。真觉得长条打断节奏，只能收 `MAX_RAW_ASPECT`（有留白代价），不能改 `Crop`。
 - **Dock 是两层 glass（D34）：本体 `GlassStyle.regular`，选中指示器 `GlassStyle.clear`，两者都采样同一个 backdrop。** 四条铁律：① **胶囊位置只有一个来源——浮点索引，且必须在 `graphicsLayer` 的 lambda 里读**，写成 `Modifier.offset` 的参数会变成拖动时每帧 relayout；② **`dragIndex` 与 `Animatable` 不能合并**，共用会每帧互相 cancel，拖动直接卡死不动；③ **`selectable` 不能用在 Dock 入口上**——它在 down 就消费事件，父级拿不到后续移动，拖动就做不出来，改用 `semantics { role = Tab; selected; onClick }`；④ **拖动期间所有入口内容色必须提到 `onSurface`**——clear 胶囊白霜只有 0.62，未选中的 `onSurfaceVariant` 在它上面只有 3.4:1，这是可读性底线不是风格选择。另：D24 曾判「不引 haze-glass」，D34 已反转，**不要再按 D24 的理由把 Dock 改回 blur**；玻璃看着假的第一顺位是关折射（`refractionStrength(0f)`），不是退回 blur。**第⑤条铁律（D35）：`GlassStyle.regular` / `clear` 是完整配方不是基底——`.then{}` 没写到的项全部继承库默认值，而默认里 `edgeOutline` 是 `Black @ 58%`、`edgeShadow` 是 `Black @ 14%`，在 86% 白霜的 Dock 上就是一条黑边框。任何用 glass 的地方都必须显式覆盖这两项（本项目取 `White @ 72%` / `0.9dp` / 顶底强度 0.9 + `edgeShadow(Transparent)`），且两层样式一起改；`compact` 只关 `specularIntensity`，不许动描边。**
@@ -77,8 +77,23 @@
 
 - **媒体路径只有一个拼接入口（D46）**：数据库（`photo_assets.localPath` / `thumbnailPath`）只存**相对 `mediaRoot`** 的路径（D12），任何要交给图片加载器的地方都必须先过 `absoluteMediaPath(mediaRoot, path)`。这条曾经漏在胶卷详情页——帧网格把相对路径直接给 `File`，而 Android 上相对路径相对的是进程工作目录 `/`，于是**每一格有照片的位置都加载失败、画成灰块**，页面上分不清「照片丢了」还是「路径没拼」。所以：UI 层不许自己 `File(相对路径)`，Repository 也不许再写第二份 `resolve`；领域模型里凡是给加载器用的路径字段，KDoc 必须标明「绝对路径」。空串返回空串，不许拼出目录（`File(root, "")` 等于 `root` 本身）。
 
+- **状态流转的五条铁律（D47）**：`RollStatus` 五态（`DATA_MODEL §5`）只允许**一格一格往前走**。
+  ① **接口只暴露「推进一格」**（`advanceStatus(rollId, date)`），目标状态由 `nextTransition()` 算。
+  不许加 `setStatus(任意状态)` / 不许在界面层传目标状态——跳级与回退在数据上无法事后分辨，
+  因为 `status` 只有一个值。② **判定是纯函数 `planRollAdvance`，读行、判定、写入必须同一个事务**，
+  UPDATE 另带 `AND status = :from` 做乐观锁；条件不命中返回 `StatusChanged` 并**不重试**——
+  重试等于替用户决定「既然你点了就再往前一格」，而他可能只是想确认上一步成没成功。
+  ③ **`developedAt` 只在库里为空时补成取回日，且这个判断必须在计划阶段做**：`COALESCE(:值, 原值)`
+  只在参数为 null 时保留原值，参数有值照样覆盖，等于把用户补录的冲洗日期改成取回日——
+  这条已经用测试钉住（`取回不覆盖已有的冲洗日期`）。④ **前两步不写任何日期，不许替用户补 `loadedAt`**：
+  点「开始拍摄」时卷可能已装了半个月，拿今天当装卷日是编一条没发生过的记录（同 D23）。
+  ⑤ **没有撤销、也不许加**：误操作靠确认框挡（需要日期的两步弹日历，前两步弹确认框），
+  不回滚——回滚会造出与正常路径无法区分的历史。另：`RollListFilter` 是**四个桶**
+  （全部 / 拍摄中 / 冲洗中 / 已冲洗），`DEVELOPING` 必须独占一桶，
+  `shooting + developing + developed == all` 是恒等式，不许改回三桶。
+
 - **EXIF 不作为拍摄时间（D23）**：Filmto 处理扫描件，扫描仪 EXIF 时间是扫描日期，写进 `shotAt` 会把老照片排到最前面。拍摄时间只能来自胶卷+帧或用户手填。
-- **未实现**（不要假装存在）：胶卷**帧参数编辑与状态流转**（卷内网格与详情页已有，D42）、记帧与曝光参数、一帧挂多个扫描版本的**添加**入口、设备库、库存（D14 未定案）、影集、批量删除、更多页、导入进度与取消、相机与档案的关联。已实现的写链路里**只有导入（D45）与挂帧（D46）有自动化测试**（`app/src/test/.../data/` 五个类 34 条，加上 `AppContainer` 之外的用例测试：真实文件系统 + 假 DAO + 假事务）；删除、档案编辑含胶卷帧号、建卷**仍无测试**（项目无 `androidTest/`，Room DAO 与 `FilmtoDatabase` 不可直接构造）。测试基础设施只有 JUnit4 纯 JVM，**不引 Robolectric**（理由见 `ARCHITECTURE §6`）。量化帧率基准仍缺：三层 glass 与无界画布的**观感**已由主人在真机手动确认，但**没有帧率数据**，PERF 类论断按「无数据」处理。
+- **未实现**（不要假装存在）：胶卷的**帧参数编辑**（卷内网格与详情页已有，D42；状态流转 D47 已做）、记帧与曝光参数、一帧挂多个扫描版本的**添加**入口、设备库页面、库存（D14 未定案）、影集、批量删除、更多页、导入进度与取消、相机与档案的关联、冲洗店（`labName` 无输入入口）。已实现的写链路里**只有导入（D45）、挂帧（D46）与状态流转（D47）有自动化测试**（`app/src/test/.../data/` 六个类 45 条：真实文件系统 + 假 DAO + 假事务）；删除、档案编辑含胶卷帧号、建卷**仍无测试**（项目无 `androidTest/`，Room DAO 与 `FilmtoDatabase` 不可直接构造）。测试基础设施只有 JUnit4 纯 JVM，**不引 Robolectric**（理由见 `ARCHITECTURE §6`）。量化帧率基准仍缺：三层 glass 与无界画布的**观感**已由主人在真机手动确认，但**没有帧率数据**，PERF 类论断按「无数据」处理。
 - 首页视觉以 `DESIGN_BASELINE §5 / §10` 为准；`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**（图上标题「胶片档案」已作废，卡片出界已作废）。
 - 新增页面的接入方式：feature 四件套 → 用例进 `AppContainer` → 在 `FilmtoApp.kt` 挂载。禁止在页面内部自行导航。
 
