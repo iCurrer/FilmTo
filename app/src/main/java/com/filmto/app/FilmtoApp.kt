@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,10 +54,18 @@ import com.filmto.app.feature.film.RollCreateEffect
 import com.filmto.app.feature.film.RollCreateScreen
 import com.filmto.app.feature.film.RollCreateViewModel
 import com.filmto.app.feature.film.messageArgs
+import com.filmto.app.feature.device.DeviceEditScreen
+import com.filmto.app.feature.device.DeviceEditViewModel
+import com.filmto.app.feature.device.DeviceListScreen
+import com.filmto.app.feature.device.DeviceListUiState
+import com.filmto.app.feature.device.DeviceListViewModel
+import com.filmto.app.feature.device.isSuccess
+import com.filmto.app.feature.device.messageRes
 import com.filmto.app.feature.film.messageRes
 import com.filmto.app.feature.home.HomeEffect
 import com.filmto.app.feature.home.HomeScreen
 import com.filmto.app.feature.home.HomeViewModel
+import com.filmto.app.feature.more.MoreScreen
 import com.filmto.app.feature.search.PhotoSearchScreen
 import com.filmto.app.feature.search.PhotoSearchViewModel
 import com.filmto.app.feature.settings.SettingsScreen
@@ -109,6 +122,9 @@ fun FilmtoApp() {
     // 建卷页从哪来（列表 / 首页）。路由是单层的，返回目标只能靠这个记住——
     // 否则从首页进去建卷，退回时会落在胶卷列表，用户会以为自己走错了页面
     var rollCreateOrigin by rememberSaveable { mutableStateOf(ROUTE_HOME) }
+    // 设备编辑页从哪来、编辑的是哪一台（D51）。-1 表示"新增"
+    var deviceEditOrigin by rememberSaveable { mutableStateOf(ROUTE_DEVICES) }
+    var openedDeviceId by rememberSaveable { mutableStateOf(NO_DEVICE) }
 
     // ---- 全局导航的三件东西（D43）----
     //
@@ -138,7 +154,9 @@ fun FilmtoApp() {
         route == ROUTE_SETTINGS ||
         route == ROUTE_ROLL_CREATE ||
         route == ROUTE_ROLL_DETAIL ||
-        route == ROUTE_SEARCH
+        route == ROUTE_SEARCH ||
+        route == ROUTE_DEVICES ||
+        route == ROUTE_DEVICE_EDIT
 
     Box(modifier = Modifier.fillMaxSize()) {
         when (route) {
@@ -161,6 +179,33 @@ fun FilmtoApp() {
                 )
             }
 
+            // 设备库（D51）：从「更多」进入，是二级页面——它不该占 Dock 的位置
+            ROUTE_DEVICES -> stateHolder.SaveableStateProvider(key = ROUTE_DEVICES) {
+                DeviceListRoute(
+                    container = container,
+                    onCreate = {
+                        deviceEditOrigin = ROUTE_DEVICES
+                        openedDeviceId = NO_DEVICE
+                        route = ROUTE_DEVICE_EDIT
+                    },
+                    onOpen = { deviceId ->
+                        deviceEditOrigin = ROUTE_DEVICES
+                        openedDeviceId = deviceId
+                        route = ROUTE_DEVICE_EDIT
+                    },
+                    onBack = { route = ROUTE_MORE },
+                    glassBackdrop = hazeState,
+                )
+            }
+
+            ROUTE_DEVICE_EDIT -> stateHolder.SaveableStateProvider(key = "$ROUTE_DEVICE_EDIT$openedDeviceId") {
+                DeviceEditRoute(
+                    container = container,
+                    deviceId = openedDeviceId,
+                    onBack = { route = deviceEditOrigin },
+                )
+            }
+
             // 搜索结果点开照片，返回要回到搜索结果——「刚刚搜出来的那一屏」比首页更有用。
             // 复用 photoDetailOrigin，不新增第二个来源变量（两者语义相同：详情页从哪来）
             ROUTE_SEARCH -> stateHolder.SaveableStateProvider(key = ROUTE_SEARCH) {
@@ -173,6 +218,11 @@ fun FilmtoApp() {
                         route = ROUTE_PHOTO_DETAIL
                     },
                 )
+            }
+
+            // 「更多」是一级页面（D51）：它有 Dock，没有返回箭头
+            ROUTE_MORE -> stateHolder.SaveableStateProvider(key = ROUTE_MORE) {
+                MoreScreen(onOpenDevices = { route = ROUTE_DEVICES })
             }
 
             ROUTE_SETTINGS -> stateHolder.SaveableStateProvider(key = ROUTE_SETTINGS) {
@@ -251,18 +301,19 @@ fun FilmtoApp() {
         // ---- 全局 Dock：只在两级结构里的"一级"渲染 ----
         if (!isSecondaryRoute) {
             FilmtoDock(
-                selected = if (route == ROUTE_FILM) AppTab.FILM else AppTab.HOME,
+                selected = when (route) {
+                    ROUTE_FILM -> AppTab.FILM
+                    ROUTE_MORE -> AppTab.MORE
+                    else -> AppTab.HOME
+                },
                 onSelect = { tab ->
                     when (tab) {
                         AppTab.HOME -> route = ROUTE_HOME
                         AppTab.FILM -> route = ROUTE_FILM
                         // 「更多」页还没做。点了没反应会被当成 bug，
                         // 说清楚"还没做"才是诚实的状态
-                        AppTab.MORE -> scope.launch {
-                            dockSnackbar.showSnackbar(
-                                resources.getString(R.string.common_feature_pending),
-                            )
-                        }
+                        // D51：「更多」有落点了——它是设备库等资料库模块的容器
+                        AppTab.MORE -> route = ROUTE_MORE
                     }
                 },
                 glassBackdrop = hazeState,
@@ -540,6 +591,202 @@ private fun FilmRollDetailRoute(
 }
 
 /**
+ * 设备库路由（D51）。
+ *
+ * 归档操作在这里发起、结果也在这里提示：列表页需要一个"归档"入口，
+ * 但它藏在编辑页底部，所以两页共用一个结果通道最省事——`snackbarHostState`
+ * 由 shell 层持有会更好，但当前只有这一条链需要，就地持有即可。
+ */
+@Composable
+private fun DeviceListRoute(
+    container: AppContainer,
+    onCreate: () -> Unit,
+    onOpen: (Long) -> Unit,
+    onBack: () -> Unit,
+    glassBackdrop: HazeState,
+) {
+    val listViewModel: DeviceListViewModel = viewModel(
+        factory = DeviceListViewModel.factory(container),
+    )
+    val state by listViewModel.uiState.collectAsStateWithLifecycle()
+
+    BackHandler(onBack = onBack)
+
+    DeviceListScreen(
+        state = state,
+        onCreateClick = onCreate,
+        onOpenDevice = { device -> onOpen(device.id) },
+        onRetry = { /* 设备列表由 Flow 驱动，重进页面即重订阅 */ },
+        glassBackdrop = glassBackdrop,
+    )
+}
+
+/**
+ * 设备编辑路由（D51）。
+ *
+ * `openExisting` 需要完整的一台设备，而路由只带 id。所以这里从列表的同一份流里
+ * 找那一台——找不到（并发删除）就先不填，让页面停在保存按钮禁用态，
+ * 用户按返回即可，不会看到一屏空白表单让人误以为"这是一台新设备"。
+ */
+@Composable
+private fun DeviceEditRoute(
+    container: AppContainer,
+    deviceId: Long,
+    onBack: () -> Unit,
+) {
+    val editViewModel: DeviceEditViewModel = viewModel(
+        factory = DeviceEditViewModel.factory(container),
+    )
+    val listViewModel: DeviceListViewModel = viewModel(
+        factory = DeviceListViewModel.factory(container),
+    )
+    val editForm by editViewModel.form.collectAsStateWithLifecycle()
+    val isSaving by editViewModel.isSaving.collectAsStateWithLifecycle()
+    val listState by listViewModel.uiState.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    // 归档前二次确认（D51）：归档不可撤销，而它藏在编辑页底部——一个"顺手点到位"的位置。
+    // 确认框里必须写清"它被 N 卷用过"，那是用户判断该不该归档的唯一依据
+    var pendingArchive by remember { mutableStateOf<com.filmto.app.domain.model.CameraDeviceDetail?>(null) }
+
+    LaunchedEffect(editViewModel, resources) {
+        editViewModel.archiveEffects.collect { result ->
+            if (result == com.filmto.app.domain.model.DeviceArchiveResult.Archived) {
+                editViewModel.leave()
+                onBack()
+            } else {
+                snackbarHostState.showSnackbar(
+                    resources.getString(result.messageRes(), editForm.name),
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(deviceId, listState) {
+        val content = listState as? DeviceListUiState.Content ?: return@LaunchedEffect
+        if (deviceId == NO_DEVICE) {
+            editViewModel.openNew()
+        } else {
+            val device = (content.active + content.archived).firstOrNull { it.id == deviceId }
+            device?.let(editViewModel::openExisting)
+        }
+    }
+
+    LaunchedEffect(editViewModel, resources) {
+        editViewModel.effects.collect { result ->
+            if (result.isSuccess()) {
+                editViewModel.leave()
+                onBack()
+            } else {
+                val message = when (result) {
+                    is com.filmto.app.domain.model.DeviceSaveResult.NameTaken ->
+                        resources.getString(result.messageRes(), result.existingName)
+
+                    else -> resources.getString(result.messageRes())
+                }
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        DeviceEditScreen(
+            form = editForm,
+            isSaving = isSaving,
+            onBack = {
+                editViewModel.leave()
+                onBack()
+            },
+            onNameChange = editViewModel::onNameChange,
+            onTypeChange = editViewModel::onTypeChange,
+            onBrandChange = editViewModel::onBrandChange,
+            onModelChange = editViewModel::onModelChange,
+            onFormatChange = editViewModel::onFormatChange,
+            onNoteChange = editViewModel::onNoteChange,
+            onSave = editViewModel::save,
+            // 归档入口只对"已存在的设备"开放；新增一台还没保存的设备没有可归档的对象
+            onArchive = if (deviceId == NO_DEVICE) {
+                null
+            } else {
+                { pendingArchive = formOf(listState, deviceId) }
+            },
+        )
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 80.dp),
+        )
+
+        pendingArchive?.let { device ->
+            ArchiveConfirmDialog(
+                device = device,
+                onConfirm = {
+                    pendingArchive = null
+                    editViewModel.archive()
+                },
+                onDismiss = { pendingArchive = null },
+            )
+        }
+    }
+}
+
+/** 从列表快照里取当前这台设备。取不到（并发删除）时返回 null，确认框就不会弹。 */
+private fun formOf(
+    state: DeviceListUiState,
+    deviceId: Long,
+): com.filmto.app.domain.model.CameraDeviceDetail? {
+    val content = state as? DeviceListUiState.Content ?: return null
+    return (content.active + content.archived).firstOrNull { it.id == deviceId }
+}
+
+/**
+ * 归档确认框。
+ *
+ * 文案分两种：被引用过的设备特别说明"不能删除，只能归档"——那是 PRD F3 的硬约束，
+ * 用户会问"为什么没有删除"。没被引用过的也说清"归档后可以再改回来"，
+ * 否则用户会因为怕丢失而不敢点。
+ */
+@Composable
+private fun ArchiveConfirmDialog(
+    device: com.filmto.app.domain.model.CameraDeviceDetail,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.device_archive_confirm_title, device.displayName)) },
+        text = {
+            Text(
+                stringResource(
+                    if (device.usedRollCount > 0) {
+                        R.string.device_archive_confirm_body_used
+                    } else {
+                        R.string.device_archive_confirm_body_unused
+                    },
+                    device.usedRollCount,
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = stringResource(R.string.device_archive_confirm_action),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.device_archive_cancel))
+            }
+        },
+    )
+}
+
+/**
  * 搜索页路由（D49）。
  *
  * 与设置页一样是独立 ViewModel：搜索页只读，不写库，也不产生任何副作用，
@@ -739,6 +986,12 @@ private fun rememberContainer(): AppContainer {
 private const val ROUTE_HOME = "home"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SEARCH = "search"
+private const val ROUTE_MORE = "more"
+private const val ROUTE_DEVICES = "devices"
+private const val ROUTE_DEVICE_EDIT = "device-edit-"
+
+/** 设备编辑页的"新增"哨兵值。用 -1 而不是 0：0 也是合法主键的边界值，容易看错。 */
+private const val NO_DEVICE = -1L
 private const val ROUTE_PHOTO_DETAIL = "photo-detail-"
 private const val ROUTE_PHOTO_EDIT = "photo-edit-"
 private const val ROUTE_FILM = "film"

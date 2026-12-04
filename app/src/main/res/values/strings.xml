@@ -328,6 +328,64 @@
     <string name="search_roll_frame">%1$s · 第 %2$d 帧</string>
     <string name="search_untitled">未命名照片</string>
 
+
+    <!-- 设备库（D51） -->
+    <!-- 更多页（D51） -->
+    <string name="more_title">更多</string>
+    <string name="more_section_library">资料库</string>
+    <string name="more_devices">相机与镜头</string>
+    <string name="more_devices_desc">记录机身与镜头，建胶卷时可直接选</string>
+
+    <string name="device_title">相机</string>
+    <string name="device_action_create">新建设备</string>
+    <string name="device_loading_a11y">正在读取设备</string>
+    <string name="device_error_title">设备读取失败</string>
+    <string name="device_error_description">数据可能正在迁移，或设备存储空间不足</string>
+    <string name="device_error_action">重试</string>
+    <string name="device_empty_title">还没有设备</string>
+    <string name="device_empty_description">把常用的机身与镜头记下来，建胶卷时就能直接选</string>
+    <string name="device_section_active">在用</string>
+    <string name="device_section_archived">已归档</string>
+    <string name="device_type_camera">机身</string>
+    <string name="device_type_lens">镜头</string>
+    <!-- 卡片第二行：品牌 · 型号 · 卡口，缺哪项就少哪项 -->
+    <string name="device_spec_separator"> · </string>
+    <string name="device_card_usage">%1$d 卷</string>
+    <string name="device_card_unused">没用过</string>
+    <string name="device_card_archived">已归档</string>
+
+    <!-- 设备编辑页（D51） -->
+    <string name="device_edit_create_title">新建设备</string>
+    <string name="device_edit_update_title">编辑设备</string>
+    <string name="device_edit_save">保存</string>
+    <string name="device_field_name">名称</string>
+    <string name="device_field_name_placeholder">这台叫它什么，如「爸爸的 FM2」</string>
+    <string name="device_field_type">类型</string>
+    <string name="device_field_brand">品牌</string>
+    <string name="device_field_brand_placeholder">如 Nikon</string>
+    <string name="device_field_model">型号</string>
+    <string name="device_field_model_placeholder">如 FM2</string>
+    <string name="device_field_format">卡口 / 画幅</string>
+    <string name="device_field_format_placeholder">如 M42、135</string>
+    <string name="device_field_note">备注</string>
+    <string name="device_field_note_placeholder">来历、状态、修过什么</string>
+    <string name="device_edit_archive">归档这台设备</string>
+    <string name="device_edit_archive_hint">归档只是让它不再出现在新建胶卷的选择里，已用它的卷与照片不受影响。</string>
+    <string name="device_archive_confirm_title">归档「%1$s」？</string>
+    <string name="device_archive_confirm_body_used">它被 %1$d 卷用过，所以不能删除——归档后历史记录里仍然显示这个名字。</string>
+    <string name="device_archive_confirm_body_unused">没有卷用过它。归档后它从新建胶卷的选择里消失，也可以随时再改回来。</string>
+    <string name="device_archive_confirm_action">归档</string>
+    <string name="device_archive_cancel">取消</string>
+    <string name="device_archive_done">已归档「%1$s」</string>
+
+    <!-- 设备表单校验 -->
+    <string name="device_error_name_blank">设备名称不能为空</string>
+    <string name="device_error_text_too_long">有一项填得太长，缩短后再保存</string>
+    <string name="device_error_name_taken">已经有一台叫「%1$s」，换个名字</string>
+    <string name="device_error_not_found">这台设备已经不在了</string>
+    <string name="device_error_failed">保存失败，请再试一次</string>
+    <string name="device_save_done">已保存</string>
+
     <!-- 通用 -->
     <string name="common_back">返回</string>
     <string name="common_feature_pending">该功能将在后续版本接入</string>

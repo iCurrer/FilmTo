@@ -9,7 +9,9 @@ import com.filmto.app.data.repository.OfflineCameraRepository
 import com.filmto.app.data.repository.OfflineFilmRollRepository
 import com.filmto.app.data.repository.OfflinePhotoRepository
 import com.filmto.app.data.settings.DataStoreSettingsRepository
+import com.filmto.app.data.repository.OfflineDeviceLibraryRepository
 import com.filmto.app.domain.repository.CameraRepository
+import com.filmto.app.domain.repository.DeviceLibraryRepository
 import com.filmto.app.domain.repository.FilmRollRepository
 import com.filmto.app.domain.repository.PhotoRepository
 import com.filmto.app.domain.repository.SettingsRepository
@@ -98,6 +100,15 @@ class AppContainer(context: Context) {
 
     val cameraRepository: CameraRepository by lazy {
         OfflineCameraRepository(cameraDeviceDao = database.cameraDeviceDao())
+    }
+
+    /**
+     * 设备库的读写（D51）。与 [cameraRepository] 同一个 DAO，但接口不同：
+     * 那边只给建卷页选择器，这边是设备页的编辑与归档——分开是为了不让
+     * "选择一台相机"的调用方在类型提示里看到 `archive`。
+     */
+    val deviceLibraryRepository: DeviceLibraryRepository by lazy {
+        OfflineDeviceLibraryRepository(cameraDeviceDao = database.cameraDeviceDao())
     }
 
     /**

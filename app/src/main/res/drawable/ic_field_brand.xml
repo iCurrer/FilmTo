@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 品牌：一枚标签（tag），暗示「这台机器是哪家的」 -->
+    <path
+        android:pathData="M11.2,3.6L20.4,3.6L20.4,12.8L11.9,21.3C11.4,21.8 10.6,21.8 10.1,21.3L2.7,13.9C2.2,13.4 2.2,12.6 2.7,12.1L11.2,3.6Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M16.2,7.8L16.3,7.8"
+        android:strokeWidth="2.2"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+</vector>
