@@ -36,6 +36,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -215,6 +216,16 @@ fun FilmtoDock(
     val entries = dockEntries
     val selectedIndex = entries.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
 
+    // 手势层在 `pointerInput` 的 block 里判断「这一下是不是要点到自己」，
+    // 而那个 block 只在 key（格宽 / 格数）变化时重启。直接在 block 里读 [selected]
+    // 会把它**冻结在首次组合那一刻**：从首页点「胶卷」能过去（`FILM != HOME` 成立），
+    // 到了胶卷库再点「首页」就不动了（`HOME != HOME` 不成立）——这正是 D43 后的实测症状。
+    // 用 rememberUpdatedState 兜住：block 里读的是 state 的当前值，不是捕获的快照。
+    // [onSelect] 同理：它是 shell 每次重组新建的 lambda，虽然闭包读到的 route 是稳定的
+    // delegate、行为上不会错，但一并走 updated state 才不会在下次改签名时又踩一遍。
+    val currentSelected = rememberUpdatedState(selected)
+    val currentOnSelect = rememberUpdatedState(onSelect)
+
     val dockStyle = rememberDockGlassStyle(compact = interacting?.value == true)
     val selectionStyle = rememberSelectionGlassStyle()
     val shape = RoundedCornerShape(percent = 50)
@@ -376,7 +387,8 @@ fun FilmtoDock(
                     // 所以这个期间所有入口统一提到 onSurface（6.47:1）
                     liftContrast = dragging.value,
                     onClick = {
-                        if (entry.tab != selected) onSelect(entry.tab)
+                        // 与手势层读同一个来源，避免 TalkBack 与手指走两套判定
+                        if (entry.tab != currentSelected.value) currentOnSelect.value(entry.tab)
                     },
                     modifier = Modifier.weight(1f),
                 )
@@ -431,7 +443,11 @@ fun FilmtoDock(
                         // 先让位置回到静止索引再动画过去：dragIndex 清空的瞬间位置会
                         // 跳回 restingIndex 的旧值，若不同时启动动画就会看到一次闪跳
                         scope.launch { restingIndex.animateTo(target.toFloat(), CapsuleSpring) }
-                        if (entries[target].tab != selected) onSelect(entries[target].tab)
+                        // 读 currentSelected.value 而不是 selected：见上面 currentSelected 的注释，
+                        // 这个 block 不会因选中项变化而重启
+                        if (entries[target].tab != currentSelected.value) {
+                            currentOnSelect.value(entries[target].tab)
+                        }
                     }
                 },
         )
