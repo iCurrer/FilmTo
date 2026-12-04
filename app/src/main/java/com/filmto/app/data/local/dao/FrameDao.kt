@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.filmto.app.data.local.entity.FrameRecordEntity
+import com.filmto.app.data.local.model.FrameCellRow
 import com.filmto.app.data.local.model.FrameChoiceRow
 import kotlinx.coroutines.flow.Flow
 
@@ -84,4 +85,34 @@ interface FrameRecordDao {
 
     @Query("SELECT COUNT(*) FROM frame_records WHERE filmRollId = :rollId")
     suspend fun countByRoll(rollId: Long): Int
+
+    /**
+     * 详情页的帧网格（D42）：每格的帧号 + 主版本缩略图。
+     *
+     * 缩略图用**相关子查询**而不是两个 LEFT JOIN：一帧可以挂多张扫描版本
+     * （DATA_MODEL §2 C2），JOIN 会让同一帧在结果里出现多行，网格里就会冒出重复的格子。
+     * 子查询按 `isPrimaryForFrame DESC, createdAt ASC` 取一张，与 [observeChoices] 同一口径。
+     */
+    @Query(
+        """
+        SELECT f.frameNo AS frameNo,
+               (
+                   SELECT p.id FROM photo_records p
+                   WHERE p.frameId = f.id
+                   ORDER BY p.isPrimaryForFrame DESC, p.createdAt ASC
+                   LIMIT 1
+               ) AS photoId,
+               (
+                   SELECT a.thumbnailPath FROM photo_records p
+                   INNER JOIN photo_assets a ON a.id = p.assetId
+                   WHERE p.frameId = f.id
+                   ORDER BY p.isPrimaryForFrame DESC, p.createdAt ASC
+                   LIMIT 1
+               ) AS thumbnailPath
+        FROM frame_records f
+        WHERE f.filmRollId = :rollId
+        ORDER BY f.frameNo ASC
+        """,
+    )
+    fun observeCells(rollId: Long): Flow<List<FrameCellRow>>
 }

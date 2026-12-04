@@ -210,38 +210,61 @@ fun FormDateRow(
     }
 
     if (showPicker) {
-        val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = value?.let { CalendarDate.toDatePickerMillis(it, zone) },
+        FilmtoDatePickerDialog(
+            initialValue = value,
+            onDismiss = { showPicker = false },
+            onConfirm = onValueChange,
         )
+    }
+}
 
-        DatePickerDialog(
-            onDismissRequest = { showPicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        // 只在用户真的点了确定时才写回：取消不该改动表单
-                        pickerState.selectedDateMillis?.let {
-                            onValueChange(CalendarDate.fromDatePickerMillis(it, zone))
-                        }
-                        showPicker = false
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.edit_date_confirm),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) {
-                    Text(
-                        text = stringResource(R.string.edit_date_cancel),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            },
-        ) {
-            DatePicker(state = pickerState)
-        }
+/**
+ * 日期选择对话框：两个日期行（本文件的 [FormDateRow]、`SettingRows.kt` 的 `SettingDateRow`）共用。
+ *
+ * 抽出来的唯一理由是**时区换算只许写一份**：`DatePicker` 返回 UTC 零点，
+ * 直接存会在东八区显示成当天 `08:00`（D39）。两份实现里漏掉一次换算，
+ * 就会有一半页面的日期显示成 08:00，而且只有真机才看得出来。
+ *
+ * @param onConfirm 只在用户点了「确定」时回调；取消不该改动表单。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FilmtoDatePickerDialog(
+    initialValue: Long?,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit,
+) {
+    val zone = remember { ZoneId.systemDefault() }
+    val pickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialValue?.let { CalendarDate.toDatePickerMillis(it, zone) },
+    )
+
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    pickerState.selectedDateMillis?.let {
+                        onConfirm(CalendarDate.fromDatePickerMillis(it, zone))
+                    }
+                    onDismiss()
+                },
+            ) {
+                Text(
+                    text = stringResource(R.string.edit_date_confirm),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = stringResource(R.string.edit_date_cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        },
+    ) {
+        DatePicker(state = pickerState)
     }
 }

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  字段图标：多张叠放（预计张数）。
+  用「两张错位」而不是「三根横线」：横线是列表语义，这里要说的是"这一卷有多少格"。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M6,8h8a2,2 0 0 1 2,2v9a2,2 0 0 1 -2,2H6a2,2 0 0 1 -2,-2v-9a2,2 0 0 1 2,-2z"
+        android:strokeColor="#FF111111"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6" />
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M9,8V5a2,2 0 0 1 2,-2h6a2,2 0 0 1 2,2v9a2,2 0 0 1 -2,2h-1"
+        android:strokeColor="#FF111111"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.6" />
+</vector>

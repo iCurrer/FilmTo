@@ -2,6 +2,8 @@ package com.filmto.app.domain.usecase
 
 import com.filmto.app.domain.model.FilmRollDraft
 import com.filmto.app.domain.model.FilmRollSummary
+import com.filmto.app.domain.model.FilmStockOption
+import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FrameOption
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollCreationError
@@ -306,6 +308,10 @@ class CreateFilmRollUseCaseTest {
         override fun observeShotRollCount(): Flow<Int> = flowOf(0)
 
         override fun observeRolls(): Flow<List<FilmRollSummary>> = flowOf(emptyList())
+
+        override fun observeStockOptions(): Flow<List<FilmStockOption>> = flowOf(emptyList())
+
+        override fun observeDetail(rollId: Long): Flow<FilmRollDetail?> = flowOf(null)
 
         override fun observeFrameOptions(rollId: Long): Flow<List<FrameOption>> =
             flowOf(emptyList())

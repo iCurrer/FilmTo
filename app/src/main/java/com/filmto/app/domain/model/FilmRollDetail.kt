@@ -1,0 +1,51 @@
+package com.filmto.app.domain.model
+
+/**
+ * 胶卷详情页的展示模型（D42）。
+ *
+ * 帧列表与档案信息在同一个模型里，因为它们在界面上是**同一件事的两面**：
+ * 「这卷拍了多少」由帧算出来，而帧本身要画成网格。分成两个 UiState 会让
+ * "照片数"和"网格里有几张图"来自两条不同的流，导入过程中会出现"写着 12 张、
+ * 网格里只有 11 格有图"的一帧窗口。
+ *
+ * @param cover 封面标识。null 表示这卷的型号没有封面（用户自定义型号），界面画占位。
+ * @param cameraName 相机显示名。null 表示建卷时没选相机，**不是**数据缺失——
+ *   用户被允许跳过这一项（需求：允许暂时为空）。
+ * @param frames 整卷的帧，按帧号升序，长度等于 [nominalFrames]（建卷时一次生成）。
+ */
+data class FilmRollDetail(
+    val id: Long,
+    val brand: String,
+    val model: String,
+    val iso: Int,
+    val format: String,
+    val filmType: FilmType,
+    val cover: FilmCover?,
+    val status: RollStatus,
+    val nominalFrames: Int,
+    val loadedAt: Long?,
+    val developedAt: Long?,
+    val note: String?,
+    val cameraName: String?,
+    val photoCount: Int,
+    val frames: List<FrameCell>,
+) {
+
+    val displayName: String get() = filmDisplayName(brand, model) ?: model
+
+    /** 有照片的帧数。"12 / 36"里的 12 用这个而不是 [photoCount]：一帧多扫描版本时两者不等。 */
+    val shotFrameCount: Int get() = frames.count { it.photoId != null }
+}
+
+/**
+ * 帧网格的一格。
+ *
+ * [photoId] 为 null 是**正常状态**：用户很少拍满整卷，空格必须画出来。
+ * [thumbnailPath] 可能为 null 而 [photoId] 非空——照片文件被外部清理掉的情况
+ * 在真机上一定会遇到，那时画占位底色，不要让整格消失。
+ */
+data class FrameCell(
+    val frameNo: Int,
+    val photoId: Long?,
+    val thumbnailPath: String?,
+)

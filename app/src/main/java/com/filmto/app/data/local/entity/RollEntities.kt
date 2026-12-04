@@ -31,6 +31,15 @@ data class FilmRollEntity(
     val labName: String? = null,
     /** 送洗日期。进入 [RollStatus.DEVELOPING] 前必须非空（DATA_MODEL §5）。 */
     val sentAt: Long? = null,
+    /**
+     * 冲洗完成日期（D42）。与 [sentAt] 是两个日期：送洗是交给冲印店，冲洗是拿到成片。
+     *
+     * 建卷时填了它，等于宣布「这卷已经洗好取回」，所以建卷会把状态直接落成
+     * [RollStatus.RETURNED] 并用它补 [returnedAt] 与 [completedAt]
+     * （见 `CreateFilmRollUseCase`）。这是一卷**补录**的初始状态，不是一次状态流转，
+     * 因此不违反「禁止跳级」——跳级约束管的是建卷之后的那条路径。
+     */
+    val developedAt: Long? = null,
     /** 取回日期。 */
     val returnedAt: Long? = null,
     /** 归档完成时间，与 [returnedAt] 一起作为进入 [RollStatus.RETURNED] 的前置条件。 */

@@ -7,6 +7,7 @@ import com.filmto.app.domain.model.RollCreationError
 import com.filmto.app.domain.model.RollCreationResult
 import com.filmto.app.domain.model.RollLimits
 import com.filmto.app.domain.model.RollPersistResult
+import com.filmto.app.domain.model.RollStatus
 import com.filmto.app.domain.repository.FilmRollRepository
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
@@ -80,9 +81,32 @@ class CreateFilmRollUseCase(
 
         // 上界取"今天零点"而不是"此刻"：用此刻比较会把今天判成未来，
         // 用户今天装的卷会被无理由拦下（同 UpdatePhotoProfileUseCase）
-        if (draft.loadedAt != null && draft.loadedAt > CalendarDate.todayStart(zone, now())) {
+        val todayStart = CalendarDate.todayStart(zone, now())
+        if (draft.loadedAt != null && draft.loadedAt > todayStart) {
             return RollCreationResult.Invalid(RollCreationError.LOADED_AT_IN_FUTURE)
         }
+
+        // 冲洗日期两条校验（D42）：不能在未来、不能早于装卷。
+        // 后者只在两个日期都有值时才有意义——只记得其中一个的情况很常见，
+        // 缺一个就无从比较，硬拦会让"我只记得冲洗日期"的用户没法建卷
+        if (draft.developedAt != null) {
+            if (draft.developedAt > todayStart) {
+                return RollCreationResult.Invalid(RollCreationError.DEVELOPED_AT_IN_FUTURE)
+            }
+            if (draft.loadedAt != null && draft.developedAt < draft.loadedAt) {
+                return RollCreationResult.Invalid(RollCreationError.DEVELOPED_BEFORE_LOADED)
+            }
+        }
+
+        // 填了冲洗日期 = 这卷已经洗好取回（D42）。状态直接落成 RETURNED 并用它补两个
+        // 时间字段——`RETURNED` 的前置条件（DATA_MODEL §5）正是这两列非空。
+        //
+        // 这不是"跳级"：跳级约束管的是建卷之后那条 `NOT_STARTED → … → RETURNED` 的路径。
+        // 建卷时直接给终态，语义是**补录一卷已经洗过的旧卷**，此时中间态从未发生过，
+        // 也就无所谓跳过。反过来，如果只记日期不动状态，列表会出现
+        // 「未开始 · 冲洗日期 2026.11.20」这种自相矛盾的一行。
+        val returned = draft.developedAt != null
+        val initialStatus = if (returned) RollStatus.RETURNED else RollStatus.NOT_STARTED
 
         val result = try {
             rolls.createRoll(
@@ -94,6 +118,13 @@ class CreateFilmRollUseCase(
                     nominalFrames = frames,
                     loadedAt = draft.loadedAt,
                     note = note,
+                    filmType = draft.filmType,
+                    cover = draft.cover,
+                    cameraId = draft.cameraId,
+                    developedAt = draft.developedAt,
+                    initialStatus = initialStatus,
+                    returnedAt = draft.developedAt,
+                    completedAt = draft.developedAt,
                 ),
             )
         } catch (cancelled: CancellationException) {

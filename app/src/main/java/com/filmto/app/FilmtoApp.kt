@@ -22,6 +22,8 @@ import com.filmto.app.feature.edit.PhotoEditScreen
 import com.filmto.app.feature.edit.PhotoEditViewModel
 import com.filmto.app.feature.edit.messageArg
 import com.filmto.app.feature.edit.messageRes
+import com.filmto.app.feature.film.FilmRollDetailScreen
+import com.filmto.app.feature.film.FilmRollDetailViewModel
 import com.filmto.app.feature.film.FilmRollListScreen
 import com.filmto.app.feature.film.FilmRollListViewModel
 import com.filmto.app.feature.film.RollCreateEffect
@@ -57,6 +59,10 @@ fun FilmtoApp() {
     val stateHolder = rememberSaveableStateHolder()
     var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     var openedPhotoId by rememberSaveable { mutableStateOf(-1L) }
+    var openedRollId by rememberSaveable { mutableStateOf(-1L) }
+    // 建卷页从哪来（列表 / 首页）。路由是单层的，返回目标只能靠这个记住——
+    // 否则从首页进去建卷，退回时会落在胶卷列表，用户会以为自己走错了页面
+    var rollCreateOrigin by rememberSaveable { mutableStateOf(ROUTE_HOME) }
 
     when (route) {
         ROUTE_PHOTO_DETAIL -> stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_DETAIL$openedPhotoId") {
@@ -88,7 +94,14 @@ fun FilmtoApp() {
             FilmRollListRoute(
                 container = container,
                 onBack = { route = ROUTE_HOME },
-                onCreateRoll = { route = ROUTE_ROLL_CREATE },
+                onCreateRoll = {
+                    rollCreateOrigin = ROUTE_FILM
+                    route = ROUTE_ROLL_CREATE
+                },
+                onOpenRoll = { rollId ->
+                    openedRollId = rollId
+                    route = ROUTE_ROLL_DETAIL
+                },
             )
         }
 
@@ -96,6 +109,21 @@ fun FilmtoApp() {
         ROUTE_ROLL_CREATE -> stateHolder.SaveableStateProvider(key = ROUTE_ROLL_CREATE) {
             RollCreateRoute(
                 container = container,
+                onBack = { route = rollCreateOrigin },
+                // 创建成功进详情页（D42）：用户刚建完一卷，下一步就是看这卷或往里导照片。
+                // 退回列表也说得通，但那一屏只多了一张卡片，等于什么都没发生。
+                onCreated = { rollId ->
+                    openedRollId = rollId
+                    route = ROUTE_ROLL_DETAIL
+                },
+            )
+        }
+
+        // 详情只能从列表或建卷页进入，两条路的返回都是列表
+        ROUTE_ROLL_DETAIL -> stateHolder.SaveableStateProvider(key = "$ROUTE_ROLL_DETAIL$openedRollId") {
+            FilmRollDetailRoute(
+                container = container,
+                rollId = openedRollId,
                 onBack = { route = ROUTE_FILM },
             )
         }
@@ -109,6 +137,10 @@ fun FilmtoApp() {
                 },
                 onOpenSettings = { route = ROUTE_SETTINGS },
                 onOpenFilm = { route = ROUTE_FILM },
+                onCreateRoll = {
+                    rollCreateOrigin = ROUTE_HOME
+                    route = ROUTE_ROLL_CREATE
+                },
             )
         }
     }
@@ -120,6 +152,7 @@ private fun HomeRoute(
     onPhotoClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenFilm: () -> Unit,
+    onCreateRoll: () -> Unit,
 ) {
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(container))
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
@@ -147,6 +180,7 @@ private fun HomeRoute(
         onPhotoClick = onPhotoClick,
         onOpenSettings = onOpenSettings,
         onOpenFilm = onOpenFilm,
+        onCreateRoll = onCreateRoll,
         snackbarHostState = snackbarHostState,
     )
 }
@@ -162,6 +196,7 @@ private fun FilmRollListRoute(
     container: AppContainer,
     onBack: () -> Unit,
     onCreateRoll: () -> Unit,
+    onOpenRoll: (Long) -> Unit,
 ) {
     val listViewModel: FilmRollListViewModel = viewModel(
         factory = FilmRollListViewModel.factory(container),
@@ -172,29 +207,33 @@ private fun FilmRollListRoute(
         state = listState,
         onBack = onBack,
         onCreateClick = onCreateRoll,
+        onOpenRoll = onOpenRoll,
         onRetry = listViewModel::retry,
     )
 }
 
 /**
- * 建卷路由（D40）。
+ * 建卷路由（D40，D42 改为选择驱动）。
  *
  * `leave()` 在两条路径上调用——创建成功与退出页面。它是「本次填表结束」的信号，
  * 少了它，第二次进来会看到上一卷的残留输入（见 [RollCreateViewModel] 的注释）。
  *
- * 创建成功不退到首页而是**退回胶卷列表**：用户会连着建好几卷（一次买一批），
- * 退回列表能立刻看到刚建的那卷，也方便再建下一卷。
+ * 创建成功后**进胶卷详情页**：用户刚建完一卷，接下来要看的是这卷本身
+ * （还剩多少张没导、装的哪台机器），退回列表只会多一张卡片。
  */
 @Composable
 private fun RollCreateRoute(
     container: AppContainer,
     onBack: () -> Unit,
+    onCreated: (Long) -> Unit,
 ) {
     val createViewModel: RollCreateViewModel = viewModel(
         factory = RollCreateViewModel.factory(container),
     )
     val form by createViewModel.form.collectAsStateWithLifecycle()
     val isSubmitting by createViewModel.isSubmitting.collectAsStateWithLifecycle()
+    val stocks by createViewModel.stocks.collectAsStateWithLifecycle()
+    val cameras by createViewModel.cameraDevices.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -204,7 +243,7 @@ private fun RollCreateRoute(
             when (effect) {
                 is RollCreateEffect.Created -> {
                     createViewModel.leave()
-                    onBack()
+                    onCreated(effect.rollId)
                 }
 
                 // 校验失败留在页面上：用户要改的正是这里的内容
@@ -236,20 +275,45 @@ private fun RollCreateRoute(
 
     RollCreateScreen(
         form = form,
+        stocks = stocks,
+        cameras = cameras,
+        isSubmitting = isSubmitting,
         onBack = {
             createViewModel.leave()
             onBack()
         },
-        onBrandChange = createViewModel::onBrandChange,
-        onModelChange = createViewModel::onModelChange,
-        onIsoChange = createViewModel::onIsoChange,
-        onFormatChange = createViewModel::onFormatChange,
-        onFramesChange = createViewModel::onFramesChange,
+        onStockSelected = createViewModel::onStockSelected,
+        onCameraSelected = createViewModel::onCameraSelected,
+        onCameraAdded = createViewModel::addCamera,
         onLoadedAtChange = createViewModel::onLoadedAtChange,
+        onDevelopedAtChange = createViewModel::onDevelopedAtChange,
+        onFramesStep = createViewModel::onFramesStep,
         onNoteChange = createViewModel::onNoteChange,
         onSubmit = createViewModel::submit,
-        isSubmitting = isSubmitting,
         snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * 胶卷详情路由（D42）。
+ *
+ * 与照片详情同一个模式：单实例 + `open(rollId)`，不为每一卷各留一个 ViewModel。
+ */
+@Composable
+private fun FilmRollDetailRoute(
+    container: AppContainer,
+    rollId: Long,
+    onBack: () -> Unit,
+) {
+    val detailViewModel: FilmRollDetailViewModel = viewModel(
+        factory = FilmRollDetailViewModel.factory(container),
+    )
+    LaunchedEffect(rollId) { detailViewModel.open(rollId) }
+    val state by detailViewModel.uiState.collectAsStateWithLifecycle()
+
+    FilmRollDetailScreen(
+        state = state,
+        onBack = onBack,
     )
 }
 
@@ -424,3 +488,4 @@ private const val ROUTE_PHOTO_DETAIL = "photo-detail-"
 private const val ROUTE_PHOTO_EDIT = "photo-edit-"
 private const val ROUTE_FILM = "film"
 private const val ROUTE_ROLL_CREATE = "roll-create"
+private const val ROUTE_ROLL_DETAIL = "roll-detail-"

@@ -151,22 +151,17 @@
 
     <!-- 新建胶卷（D40） -->
     <string name="roll_create_title">新建胶卷</string>
-    <string name="roll_create_action">创建</string>
+    <string name="roll_create_action_bottom">创建胶卷</string>
     <string name="roll_create_action_busy">正在创建</string>
-    <string name="roll_field_brand">品牌</string>
-    <string name="roll_field_brand_hint">如 Kodak</string>
-    <string name="roll_field_model">型号</string>
-    <string name="roll_field_model_hint">如 Portra 400</string>
-    <string name="roll_field_iso">感光度</string>
-    <string name="roll_field_iso_hint">如 400</string>
-    <string name="roll_field_format">画幅</string>
-    <string name="roll_field_format_hint">如 135</string>
-    <string name="roll_field_frames">可拍张数</string>
-    <string name="roll_field_frames_hint">如 36</string>
+    <string name="roll_field_frames">预计张数</string>
+    <string name="roll_frames_value">%1$d 张</string>
+    <string name="roll_frames_decrease">少一张</string>
+    <string name="roll_frames_increase">多一张</string>
     <string name="roll_field_loaded_at">装卷日期</string>
     <string name="roll_field_note">备注</string>
-    <string name="roll_field_note_hint">哪台相机、什么场合</string>
-    <string name="roll_create_hint">创建时会按「可拍张数」一次生成整卷的帧，之后导入的照片可以直接选第几帧</string>
+    <string name="roll_field_note_hint">记录这卷胶卷的故事…</string>
+    <string name="roll_loaded_at_hint">选择日期</string>
+    <string name="setting_note_counter">%1$d/%2$d</string>
     <string name="roll_create_discard_title">放弃这卷？</string>
     <string name="roll_create_discard_message">填了的内容不会保存</string>
     <string name="roll_create_discard_confirm">放弃</string>
@@ -177,11 +172,82 @@
     <string name="roll_error_text_too_long">文字太长了，请精简一下</string>
     <string name="roll_error_iso_invalid">感光度要填数字</string>
     <string name="roll_error_iso_range">感光度应在 %1$d–%2$d 之间</string>
-    <string name="roll_error_frames_invalid">可拍张数要填数字</string>
-    <string name="roll_error_frames_range">可拍张数应在 %1$d–%2$d 之间</string>
+    <string name="roll_error_frames_invalid">预计张数要填数字</string>
+    <string name="roll_error_frames_range">预计张数应在 %1$d–%2$d 之间</string>
     <string name="roll_error_loaded_at_future">装卷日期不能晚于今天</string>
     <string name="roll_error_stock_conflict">型号库里已有「%1$s」，但记的是 ISO %2$d / %3$s，与本次填写不同。改一下填写，或换一个型号名</string>
     <string name="roll_create_failed">创建失败，请重试</string>
+
+    <!-- 建卷页 v3（D42）：选择型号驱动 -->
+    <string name="roll_field_film_stock_hint">选择型号</string>
+    <string name="roll_field_camera">相机设备</string>
+    <string name="roll_field_camera_hint">未选择</string>
+    <string name="roll_field_developed_at">冲洗日期</string>
+    <string name="roll_field_developed_at_hint">可选</string>
+    <string name="roll_cover_change">更换</string>
+    <string name="roll_cover_change_a11y">更换胶卷型号</string>
+    <string name="roll_developed_hint">填了冲洗日期，这卷会直接记为「已冲洗」，适合补录已经洗好的旧卷</string>
+    <string name="roll_spec_line">%1$s · ISO %2$d · %3$s</string>
+    <string name="roll_error_developed_at_future">冲洗日期不能晚于今天</string>
+    <string name="roll_error_developed_before_loaded">冲洗日期不能早于装卷日期</string>
+
+    <!-- 胶片类型 -->
+    <string name="film_type_color_negative">彩色负片</string>
+    <string name="film_type_bw_negative">黑白负片</string>
+    <string name="film_type_color_reversal">彩色反转片</string>
+    <string name="film_type_bw_reversal">黑白反转片</string>
+    <string name="film_type_unknown">未标注类型</string>
+
+    <!-- 型号选择器 -->
+    <string name="stock_picker_title">选择胶卷</string>
+    <string name="stock_picker_search_hint">搜索品牌或型号</string>
+    <string name="stock_picker_search_clear">清除搜索</string>
+    <string name="stock_filter_all">全部</string>
+    <string name="stock_picker_custom">自定义胶卷</string>
+    <string name="stock_filter_custom">自定义</string>
+    <string name="stock_picker_back">返回列表</string>
+    <string name="roll_cover_placeholder">?</string>
+    <string name="stock_picker_selected">已选择</string>
+    <string name="stock_picker_empty_search">没有匹配的型号</string>
+    <string name="stock_picker_empty_search_hint">试试品牌名（Kodak）或型号里的一段（400）</string>
+    <string name="stock_picker_custom_hint">型号库里没有的那一卷，在这里手填规格。填完之后它会作为自定义型号出现在这个列表里</string>
+    <string name="stock_custom_brand">品牌</string>
+    <string name="stock_custom_model">型号</string>
+    <string name="stock_custom_iso">ISO</string>
+    <string name="stock_custom_format">画幅</string>
+    <string name="stock_custom_frames">张数</string>
+    <string name="stock_custom_confirm">使用这个型号</string>
+    <string name="stock_custom_error_brand">品牌不能为空</string>
+    <string name="stock_custom_error_model">型号不能为空</string>
+    <string name="stock_custom_error_iso">ISO 要填 1 – 12800 之间的数字</string>
+    <string name="stock_custom_error_frames">张数要填 1 – 120 之间的数字</string>
+
+    <!-- 相机选择器 -->
+    <string name="camera_picker_title">选择相机</string>
+    <string name="camera_picker_empty_title">还没有相机设备</string>
+    <string name="camera_picker_empty_description">加一台，或者这一卷先跳过——相机之后可以补</string>
+    <string name="camera_picker_add">添加相机</string>
+    <string name="camera_picker_skip">这一卷先不选</string>
+    <string name="camera_add_placeholder">如 Canon AE-1</string>
+    <string name="camera_add_confirm">添加</string>
+    <string name="camera_add_cancel">取消</string>
+    <string name="camera_add_empty">名称不能为空</string>
+
+    <!-- 胶卷详情 -->
+    <string name="roll_detail_title">胶卷详情</string>
+    <string name="roll_detail_loading_a11y">正在读取胶卷</string>
+    <string name="roll_detail_missing_title">这一卷已不存在</string>
+    <string name="roll_detail_missing_description">可能是刚才被删掉了，回列表看看剩下的卷</string>
+    <string name="roll_detail_frames_title">帧</string>
+    <string name="roll_detail_frames_count">%1$d / %2$d</string>
+    <string name="roll_detail_frame_a11y">第 %1$d 帧</string>
+    <string name="roll_detail_frame_empty_a11y">第 %1$d 帧，未拍</string>
+
+    <!-- 首页快捷菜单 -->
+    <string name="home_quick_import">导入照片</string>
+    <string name="home_quick_roll">新建胶卷</string>
+    <string name="home_quick_album">新建影集</string>
+    <string name="home_quick_album_pending">影集还在做，先在胶卷里记录</string>
 
     <!-- 设置 -->
     <string name="settings_title">设置</string>

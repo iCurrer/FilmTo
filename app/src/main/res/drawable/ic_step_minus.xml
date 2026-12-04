@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  步进器的减号。
+  不引 material-icons-core 的 Remove（不存在的图标会编译不过），自绘一条线反而与加号同宽同重。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M6,12h12"
+        android:strokeColor="#FF111111"
+        android:strokeLineCap="round"
+        android:strokeWidth="2" />
+</vector>

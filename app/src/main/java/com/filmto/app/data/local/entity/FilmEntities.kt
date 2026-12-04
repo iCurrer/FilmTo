@@ -28,6 +28,17 @@ data class FilmStockEntity(
     val iso: Int,
     /** 标称张数（135 多为 36，120 视画幅而定），建卷时作为默认帧数。 */
     val nominalFrames: Int,
+    /**
+     * 封面图的资源标识（D42），如 `"gold_200"`。
+     *
+     * **存标识不存路径**：封面是打包进 APK 的 drawable，它的资源 id 每次构建都会变、
+     * 也没有可用作路径的文件名；把 `resId` 直接落库会在下次构建后指向另一张图。
+     * 标识到 drawable 的映射只写一份，在 `core/ui/film/FilmCover.kt`。
+     *
+     * **非空即预置**：预置型号（`PresetFilmStocks`）带封面，用户自定义的型号为 null，
+     * 界面画占位。将来若允许给自定义型号配封面，这个推论就要改成显式的 `isPreset` 列。
+     */
+    val coverKey: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
 )

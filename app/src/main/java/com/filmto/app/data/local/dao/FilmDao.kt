@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.filmto.app.data.local.entity.FilmRollEntity
 import com.filmto.app.data.local.entity.FilmStockEntity
+import com.filmto.app.data.local.model.FilmRollDetailRow
 import com.filmto.app.data.local.model.FilmRollRow
 import kotlinx.coroutines.flow.Flow
 
@@ -31,6 +32,28 @@ interface FilmStockDao {
      */
     @Query("SELECT * FROM film_stocks WHERE brand = :brand AND model = :model LIMIT 1")
     suspend fun findByBrandAndModel(brand: String, model: String): FilmStockEntity?
+
+    /**
+     * 给已存在的型号补上「展示属性」（D42）。
+     *
+     * 场景：用户在 D41 及之前手打进了一条 `Kodak Gold 200`（`coverKey` 为 null、
+     * `filmType` 为 `UNKNOWN`），现在从预置库里选中同一型号。不补的话这卷的详情页
+     * 就永远没有封面。
+     *
+     * **只补空值**：`COALESCE` 与 `CASE` 都带"原值非空则不动"的条件。
+     * 覆盖已有值会连带改掉所有引用该型号的旧卷的显示内容——那正是 D40 明令禁止的
+     * 「以表单为准改型号行」。
+     */
+    @Query(
+        """
+        UPDATE film_stocks
+        SET coverKey = COALESCE(coverKey, :coverKey),
+            filmType = CASE WHEN filmType = 'UNKNOWN' THEN :filmType ELSE filmType END,
+            updatedAt = :now
+        WHERE id = :id
+        """,
+    )
+    suspend fun fillPresentation(id: Long, coverKey: String?, filmType: String, now: Long)
 }
 
 @Dao
@@ -91,4 +114,44 @@ interface FilmRollDao {
 
     @Query("SELECT * FROM film_rolls WHERE id = :id")
     suspend fun findById(id: Long): FilmRollEntity?
+
+    /**
+     * 单卷详情（D42）。
+     *
+     * 与 [observeSummaries] 同源但列更宽：详情页要胶片类型、封面标识、相机名、冲洗日期。
+     * 同样用 `INNER JOIN film_stocks`：型号缺失在这个模型里不可能（建卷事务保证），
+     * 用 LEFT 只会把数据问题藏成一行空白。
+     *
+     * 返回 `Flow<...?>`：卷被删掉时发 null，页面安静地切到「已不存在」，
+     * 不需要 try/catch 也不需要"记录不存在"这种异常。
+     */
+    @Query(
+        """
+        SELECT r.id AS id,
+               r.status AS status,
+               r.nominalFrames AS nominalFrames,
+               r.loadedAt AS loadedAt,
+               r.developedAt AS developedAt,
+               r.sentAt AS sentAt,
+               r.returnedAt AS returnedAt,
+               r.note AS note,
+               s.brand AS brand,
+               s.model AS model,
+               s.format AS format,
+               s.iso AS iso,
+               s.filmType AS filmType,
+               s.coverKey AS coverKey,
+               c.displayName AS cameraName,
+               (
+                   SELECT COUNT(*) FROM photo_records p
+                   WHERE p.filmRollId = r.id
+                     AND (p.isPrimaryForFrame = 1 OR p.frameId IS NULL)
+               ) AS photoCount
+        FROM film_rolls r
+        INNER JOIN film_stocks s ON s.id = r.filmStockId
+        LEFT JOIN camera_devices c ON c.id = r.cameraId
+        WHERE r.id = :id
+        """,
+    )
+    fun observeDetail(id: Long): Flow<FilmRollDetailRow?>
 }

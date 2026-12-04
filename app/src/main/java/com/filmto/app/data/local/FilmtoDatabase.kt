@@ -52,7 +52,7 @@ import com.filmto.app.data.local.entity.StockMovementEntity
         AlbumPhotoEntity::class,
         ExportJobEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(EnumConverters::class)
@@ -81,6 +81,8 @@ abstract class FilmtoDatabase : RoomDatabase() {
          * 多实例会绕过 Room 的单例锁，导致写冲突与内存翻倍。
          */
         fun build(context: Context): FilmtoDatabase =
-            Room.databaseBuilder(context, FilmtoDatabase::class.java, DATABASE_NAME).build()
+            Room.databaseBuilder(context, FilmtoDatabase::class.java, DATABASE_NAME)
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

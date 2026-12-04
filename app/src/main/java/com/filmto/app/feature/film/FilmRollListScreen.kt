@@ -1,6 +1,7 @@
 package com.filmto.app.feature.film
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -54,22 +56,24 @@ import java.util.Locale
  * 卡片用「白底 + 双层淡投影」而不是行分隔线，与首页统计条同一套材质语言：
  * 每一卷是独立的实体，不是一张表里的一行——行式列表会让用户以为能横滑删除或批量选中。
  *
- * **暂不支持点击进详情**：胶卷详情页（卷内 36 格缩略图、状态流转、送洗记录）属于
- * 下一步，本轮只到「能看到自己建过哪些卷」。所以卡片**不挂 clickable**——
- * 挂一个空 lambda 会让卡片产生涟漪反馈，用户以为点进去了只是没反应。
+ * ## 新建入口在右上角（D42）
  *
- * @param onCreateClick 「新建胶卷」。空态与右下 FAB 共用同一个回调，两处不能出现不同行为。
+ * D40 用的是右下 FAB，与首页的悬浮加号同心位置。两个加号出现在不同页面但做不同的事，
+ * 用户从首页点「+」得到快捷菜单、从胶卷页点「+」直接建卷，位置一样而行为不一样是最坏的组合。
+ * 改成右上角图标：位置区分开了动作，"建一卷"这件事也确实是这个列表的动作，不是全 App 的。
+ *
+ * @param onCreateClick 「新建胶卷」。空态与顶栏共用同一个回调，两处不能出现不同行为。
+ * @param onOpenRoll 点卡片进详情。D40 时卡片不挂 clickable（详情页还没做），现在可以了。
  */
 @Composable
 fun FilmRollListScreen(
     state: FilmRollListUiState,
     onBack: () -> Unit,
     onCreateClick: () -> Unit,
+    onOpenRoll: (Long) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rolls = (state as? FilmRollListUiState.Content)?.rolls
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -83,7 +87,19 @@ fun FilmRollListScreen(
             ScreenTopBar(
                 title = stringResource(R.string.film_title),
                 onBack = onBack,
-            )
+            ) {
+                IconButton(
+                    onClick = onCreateClick,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.film_action_create),
+                        modifier = Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
 
             when (state) {
                 FilmRollListUiState.Loading -> LoadingState(
@@ -101,8 +117,8 @@ fun FilmRollListScreen(
 
                 is FilmRollListUiState.Content ->
                     if (state.rolls.isEmpty()) {
-                        // 空态里已经有一个主按钮，就不再叠 FAB——同屏两个同义 CTA
-                        // 会让用户犹豫该点哪个（首页也是这个处理）
+                        // 空态里已经有一个主按钮，顶栏那个「＋」这时就是第二个同义入口。
+                        // 不能去掉——顶栏是常驻结构，随状态增删图标会让返回键右边的东西跳来跳去
                         MessageState(
                             titleRes = R.string.film_empty_title,
                             descriptionRes = R.string.film_empty_description,
@@ -113,28 +129,10 @@ fun FilmRollListScreen(
                     } else {
                         RollList(
                             rolls = state.rolls,
+                            onOpenRoll = onOpenRoll,
                             modifier = Modifier.weight(1f),
                         )
                     }
-            }
-        }
-
-        if (rolls != null && rolls.isNotEmpty()) {
-            FloatingActionButton(
-                onClick = onCreateClick,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = 20.dp),
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = stringResource(R.string.film_action_create),
-                    modifier = Modifier.size(24.dp),
-                )
             }
         }
     }
@@ -143,15 +141,16 @@ fun FilmRollListScreen(
 @Composable
 private fun RollList(
     rolls: List<FilmRollSummary>,
+    onOpenRoll: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(rolls, key = { it.id }) { roll ->
-            RollCard(roll = roll)
+            RollCard(roll = roll, onClick = { onOpenRoll(roll.id) })
         }
     }
 }
@@ -166,6 +165,7 @@ private fun RollList(
 @Composable
 private fun RollCard(
     roll: FilmRollSummary,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(18.dp)
@@ -184,6 +184,8 @@ private fun RollCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .clip(shape)
+            .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = description }
             .shadow(
                 elevation = 8.dp,

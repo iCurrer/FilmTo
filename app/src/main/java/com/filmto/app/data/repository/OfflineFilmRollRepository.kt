@@ -8,15 +8,20 @@ import com.filmto.app.data.local.dao.FrameRecordDao
 import com.filmto.app.data.local.entity.FilmRollEntity
 import com.filmto.app.data.local.entity.FilmStockEntity
 import com.filmto.app.data.local.entity.FrameRecordEntity
+import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FilmRollSummary
+import com.filmto.app.domain.model.FilmStockOption
 import com.filmto.app.domain.model.FilmType
+import com.filmto.app.domain.model.FrameCell
 import com.filmto.app.domain.model.FrameOption
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollPersistResult
 import com.filmto.app.domain.model.RollStatus
+import com.filmto.app.domain.model.filmCoverOf
 import com.filmto.app.domain.repository.FilmRollRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -78,6 +83,54 @@ class OfflineFilmRollRepository(
         }
 
     /**
+     * 库里"用户自己建过"的型号（D42）。
+     *
+     * 与 `PresetFilmStocks` 合并后才是选择器的完整列表，合并逻辑在 domain 的
+     * [mergeFilmStocks] 里——为什么不在 SQL 里 `UNION` 由那次实现说明：
+     * 预置库根本不在数据库里。
+     */
+    override fun observeStockOptions(): Flow<List<FilmStockOption>> =
+        filmStockDao.observeAll().map { rows -> rows.map(FilmStockEntity::toOption) }
+
+    /**
+     * 单卷详情（D42）。
+     *
+     * 两条流 combine 成一份状态：卷的档案行与帧网格必须同时到达，否则界面会出现
+     * "标题写着 36 张、网格还是空的"那一帧。用 `combine` 而不是在 VM 里拼两个 StateFlow，
+     * 是因为"两个都到了才算加载完成"这件事只能在数据层用一个值表达。
+     *
+     * 卷被删掉时第一路发 null，整体发 null——页面安静地切到「已不存在」。
+     */
+    override fun observeDetail(rollId: Long): Flow<FilmRollDetail?> =
+        combine(
+            filmRollDao.observeDetail(rollId),
+            frameRecordDao.observeCells(rollId),
+        ) { row, cells ->
+            row ?: return@combine null
+            FilmRollDetail(
+                id = row.id,
+                brand = row.brand,
+                model = row.model,
+                iso = row.iso,
+                format = row.format,
+                // 枚举按名字匹配而不是 valueOf：库里出现未知值只可能是降级安装，
+                // 那时退回 UNKNOWN 也比让整页崩掉好（同列表流的处理）
+                filmType = FilmType.entries.firstOrNull { it.name == row.filmType }
+                    ?: FilmType.UNKNOWN,
+                cover = row.coverKey?.let(::filmCoverOf),
+                status = RollStatus.entries.firstOrNull { it.name == row.status }
+                    ?: RollStatus.NOT_STARTED,
+                nominalFrames = row.nominalFrames,
+                loadedAt = row.loadedAt,
+                developedAt = row.developedAt,
+                note = row.note,
+                cameraName = row.cameraName,
+                photoCount = row.photoCount,
+                frames = cells.map { FrameCell(it.frameNo, it.photoId, it.thumbnailPath) },
+            )
+        }
+
+    /**
      * 建卷（D40）。
      *
      * ## 型号的处理
@@ -117,25 +170,44 @@ class OfflineFilmRollRepository(
                     FilmStockEntity(
                         brand = creation.brand,
                         model = creation.model,
-                        // 类型不在这里推断：从品牌型号猜"彩色负片/反转"会猜错，
-                        // 而猜错的后果是整卷的色彩描述错误。UNKNOWN 是诚实的默认值。
-                        filmType = FilmType.UNKNOWN,
+                        // D42 起类型由用户选择（预置型号自带），不再是 UNKNOWN。
+                        // 自定义型号留 UNKNOWN 是诚实的默认值：从品牌型号猜"彩色/黑白"会猜错
+                        filmType = creation.filmType,
                         format = creation.format,
                         iso = creation.iso,
                         nominalFrames = creation.nominalFrames,
+                        coverKey = creation.cover?.name,
                         createdAt = now,
                         updatedAt = now,
                     ),
                 )
 
+                // 复用已有型号时补上缺失的展示属性（D42）：用户可能在建卷前手打过同一型号，
+                // 那时既没有封面也不知道胶片类型。`fillPresentation` 只补空值，
+                // 不会覆盖任何已有内容，所以对"属性齐全的老型号"是一次空操作
+                if (existing != null &&
+                    (existing.coverKey == null || existing.filmType == FilmType.UNKNOWN)
+                ) {
+                    filmStockDao.fillPresentation(
+                        id = stockId,
+                        coverKey = creation.cover?.name,
+                        filmType = creation.filmType.name,
+                        now = now,
+                    )
+                }
+
                 val rollId = filmRollDao.insert(
                     FilmRollEntity(
                         filmStockId = stockId,
-                        // 相机本轮不做：camera_devices 还是空表，没有建相机功能（D40）
-                        cameraId = null,
+                        // 相机可以为空（D42）：用户被允许先建卷、之后再补设备
+                        cameraId = creation.cameraId,
                         loadedAt = creation.loadedAt,
-                        status = RollStatus.NOT_STARTED,
+                        status = creation.initialStatus,
                         nominalFrames = creation.nominalFrames,
+                        sentAt = null,
+                        developedAt = creation.developedAt,
+                        returnedAt = creation.returnedAt,
+                        completedAt = creation.completedAt,
                         note = creation.note,
                         createdAt = now,
                         updatedAt = now,
@@ -170,3 +242,25 @@ class OfflineFilmRollRepository(
             FrameOption(frameId = frame.id, frameNo = frame.frameNo, occupied = false)
         }
 }
+
+/**
+ * 型号实体 → 选择器选项（D42）。
+ *
+ * `key` 用 `custom:` 前缀：它只做 Compose 列表的 `key` 与"选中了哪一条"的判断，
+ * 不落库。预置型号的 key 是常量里的 slug，两套不会撞。
+ *
+ * `isPreset = false` 一律——即使这条是"选中预置后落库"的那一条，它也已经是用户数据了。
+ * 界面上"是不是预置"只影响分组与封面，而封面从 [FilmStockEntity.coverKey] 取，
+ * 与这个标记无关，所以合并时被预置那条吸收掉不会丢任何信息。
+ */
+private fun FilmStockEntity.toOption(): FilmStockOption = FilmStockOption(
+    key = "custom:$brand|$model",
+    brand = brand,
+    model = model,
+    iso = iso,
+    filmType = filmType,
+    format = format,
+    defaultFrameCount = nominalFrames,
+    cover = coverKey?.let(::filmCoverOf),
+    isPreset = false,
+)

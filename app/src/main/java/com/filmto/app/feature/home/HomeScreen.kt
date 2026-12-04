@@ -15,11 +15,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -105,6 +110,7 @@ fun HomeScreen(
     onPhotoClick: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenFilm: () -> Unit,
+    onCreateRoll: () -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
@@ -251,8 +257,10 @@ fun HomeScreen(
         )
 
         if (showImportFab) {
-            ImportButton(
-                onClick = requestImport,
+            QuickAddButton(
+                onCreateRoll = onCreateRoll,
+                onImport = requestImport,
+                snackbarHostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 16.dp, bottom = dockOccupiedHeight + 12.dp),
@@ -294,6 +302,66 @@ fun HomeScreen(
     }
 }
 
+/**
+ * 首页悬浮「＋」的快捷菜单（D42）。
+ *
+ * ## 为什么不是三个并排的 FAB
+ *
+ * 三个常驻按钮会一直占着照片画布的右下角，而首页的主视觉是无界画布。
+ * 一个「＋」展开菜单，收起时只占一个 56dp 圆。
+ *
+ * ## 为什么用 `DropdownMenu` 而不是 BottomSheet
+ *
+ * 快捷菜单是三个短动作，不是一次"选择"（选择器需要搜索、分类、缩略图）。
+ * BottomSheet 会盖住半屏照片，而这张照片可能正是用户想导入的那张。
+ *
+ * ## 「新建影集」为什么点了只提示
+ *
+ * 影集模块还没做（D-3 登记）。菜单里保留这一项是为了让用户看到"这个 App 有影集"，
+ * 但点了必须给出真实解释——直接跳到一个空页面比一句提示更糟。
+ */
+@Composable
+private fun QuickAddButton(
+    onCreateRoll: () -> Unit,
+    onImport: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val albumPending = stringResource(R.string.home_quick_album_pending)
+
+    Box(modifier = modifier) {
+        ImportButton(onClick = { expanded = true })
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_quick_import)) },
+                onClick = {
+                    expanded = false
+                    onImport()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_quick_roll)) },
+                onClick = {
+                    expanded = false
+                    onCreateRoll()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_quick_album)) },
+                onClick = {
+                    expanded = false
+                    scope.launch { snackbarHostState.showSnackbar(albumPending) }
+                },
+            )
+        }
+    }
+}
+
 /** 56dp 黑色实心 FAB。强调靠实心与尺寸，不靠颜色（D01）。 */
 @Composable
 private fun ImportButton(
@@ -325,6 +393,7 @@ private fun HomeScreenEmptyPreview() {
             onPhotoClick = {},
             onOpenSettings = {},
             onOpenFilm = {},
+            onCreateRoll = {},
             snackbarHostState = remember { SnackbarHostState() },
         )
     }
@@ -389,6 +458,7 @@ private fun HomeScreenContentPreview() {
             onPhotoClick = {},
             onOpenSettings = {},
             onOpenFilm = {},
+            onCreateRoll = {},
             snackbarHostState = remember { SnackbarHostState() },
         )
     }

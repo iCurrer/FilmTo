@@ -1,6 +1,8 @@
 package com.filmto.app.domain.repository
 
+import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FilmRollSummary
+import com.filmto.app.domain.model.FilmStockOption
 import com.filmto.app.domain.model.FrameOption
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollPersistResult
@@ -26,6 +28,23 @@ interface FilmRollRepository {
 
     /** 胶卷列表，按装卷日期倒序（未填装卷日期的按创建时间）。 */
     fun observeRolls(): Flow<List<FilmRollSummary>>
+
+    /**
+     * 库里用户自己建过的型号（D42）。
+     *
+     * 只返回**落过库**的型号，不含预置常量。选择器的完整列表由调用方用
+     * [com.filmto.app.domain.model.mergeFilmStocks] 合并预置库得到——
+     * 预置库不在数据库里，SQL 层没法 UNION。
+     */
+    fun observeStockOptions(): Flow<List<FilmStockOption>>
+
+    /**
+     * 单卷详情：档案行 + 帧网格（D42）。
+     *
+     * 返回 `Flow<FilmRollDetail?>`，null 表示这一卷已不存在。两条数据在实现里
+     * combine 成一个值，页面不会出现"标题已到、网格还是空的"那一帧。
+     */
+    fun observeDetail(rollId: Long): Flow<FilmRollDetail?>
 
     /**
      * 某一卷的帧选择项，按帧号升序。

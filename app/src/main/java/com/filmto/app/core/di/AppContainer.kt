@@ -14,7 +14,9 @@ import com.filmto.app.domain.repository.SettingsRepository
 import com.filmto.app.domain.usecase.CreateFilmRollUseCase
 import com.filmto.app.domain.usecase.DeletePhotoUseCase
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
+import com.filmto.app.domain.usecase.ObserveFilmRollDetailUseCase
 import com.filmto.app.domain.usecase.ObserveFilmRollsUseCase
+import com.filmto.app.domain.usecase.ObserveFilmStocksUseCase
 import com.filmto.app.domain.usecase.ObserveHomeFeedUseCase
 import com.filmto.app.domain.usecase.ObservePhotoDetailUseCase
 import com.filmto.app.domain.usecase.UpdatePhotoProfileUseCase
@@ -131,6 +133,16 @@ class AppContainer(context: Context) {
 
     val observeFilmRollsUseCase: ObserveFilmRollsUseCase by lazy {
         ObserveFilmRollsUseCase(rolls = filmRollRepository)
+    }
+
+    /** 单卷详情（D42）：档案行 + 帧网格。 */
+    val observeFilmRollDetailUseCase: ObserveFilmRollDetailUseCase by lazy {
+        ObserveFilmRollDetailUseCase(rolls = filmRollRepository)
+    }
+
+    /** 型号选择器的数据源（D42）：预置库 + 用户自建过。 */
+    val observeFilmStocksUseCase: ObserveFilmStocksUseCase by lazy {
+        ObserveFilmStocksUseCase(rolls = filmRollRepository)
     }
 
     /** 进程终止时释放长生命周期资源，避免协程泄漏。 */

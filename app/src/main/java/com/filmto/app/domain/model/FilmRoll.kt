@@ -44,6 +44,25 @@ data class FilmRollDraft(
     val nominalFrames: String = "",
     val loadedAt: Long? = null,
     val note: String = "",
+    /**
+     * 胶片类型（D42）。选择预置型号时自动带入，自定义型号时用户选，默认 UNKNOWN。
+     *
+     * 不参与校验：UNKNOWN 是合法值（"补录旧卷、不记得是彩色还是黑白"）。
+     * 数据层也只会把它当展示属性，不据此推断任何东西。
+     */
+    val filmType: FilmType = FilmType.UNKNOWN,
+    /** 封面标识。只有预置型号有；自定义型号为 null，详情页画占位。 */
+    val cover: FilmCover? = null,
+    /** 相机设备 id，允许为 null（用户可以不选）。 */
+    val cameraId: Long? = null,
+    /**
+     * 冲洗完成日期（可选）。填了它，这卷会以「已冲洗」状态落库（D42）。
+     *
+     * 建卷时填日期的场景是**补录一卷已经洗完的旧卷**，不是"今天刚送洗"。
+     * 状态决策在 [RollStatus] 的五态之上加了一条"初始态"规则，写在
+     * `CreateFilmRollUseCase` 里而不是这里——表单只描述输入，不决定落库语义。
+     */
+    val developedAt: Long? = null,
 )
 
 /**
@@ -60,6 +79,22 @@ data class RollCreation(
     val nominalFrames: Int,
     val loadedAt: Long?,
     val note: String?,
+    val filmType: FilmType,
+    val cover: FilmCover?,
+    val cameraId: Long?,
+    val developedAt: Long?,
+    /**
+     * 落库时的初始状态。
+     *
+     * 只有两种取值：`NOT_STARTED`（没填冲洗日期）与 `RETURNED`（填了冲洗日期）。
+     * 由 UseCase 算好传进来，Repository **不判断**——它只负责把给定的状态写下去，
+     * 状态机规则不属于数据层。
+     */
+    val initialStatus: RollStatus,
+    /** 填了冲洗日期时等于它，否则 null。进入 `RETURNED` 的前置条件（DATA_MODEL §5）。 */
+    val returnedAt: Long?,
+    /** 同上，与 [returnedAt] 一起构成 `RETURNED` 的前置条件。 */
+    val completedAt: Long?,
 )
 
 /**
@@ -136,6 +171,17 @@ enum class RollCreationError {
 
     /** 装卷日期晚于今天。胶片不会在未来装卷。 */
     LOADED_AT_IN_FUTURE,
+
+    /** 冲洗日期晚于今天（D42）。同一条理由：洗不出来的卷不会有未来的冲洗日。 */
+    DEVELOPED_AT_IN_FUTURE,
+
+    /**
+     * 冲洗日期早于装卷日期（D42）。
+     *
+     * 这条能拦下绝大多数手误：用户在装卷日期栏打了 2026 而在冲洗日期栏打了 2025。
+     * 两个日期都为空或只有一个为空时**不拦**——用户可能只记得其中一个。
+     */
+    DEVELOPED_BEFORE_LOADED,
 }
 
 /**

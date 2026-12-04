@@ -1,265 +1,319 @@
 package com.filmto.app.feature.film
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
-import com.filmto.app.core.ui.component.FormDateRow
 import com.filmto.app.core.ui.component.FormDivider
-import com.filmto.app.core.ui.component.FormTextFieldRow
 import com.filmto.app.core.ui.component.ScreenTopBar
+import com.filmto.app.core.ui.component.SettingDateRow
+import com.filmto.app.core.ui.component.SettingNoteField
+import com.filmto.app.core.ui.component.SettingPickerRow
+import com.filmto.app.core.ui.component.SettingStepperRow
+import com.filmto.app.domain.model.CameraDevice
+import com.filmto.app.domain.model.FilmStockOption
+import com.filmto.app.domain.model.RollLimits
+import com.filmto.app.feature.film.component.CameraPickerSheet
+import com.filmto.app.feature.film.component.FilmStockCoverCard
+import com.filmto.app.feature.film.component.FilmStockPickerSheet
 
 /**
- * 新建胶卷页（D40）。
+ * 新建胶卷页（D42 重写）。
  *
- * 七个字段：品牌、型号、感光度、画幅、可拍张数、装卷日期、备注。
+ * ## 交互模型：先选型号，再补三件事
  *
- * 版式与其他表单页共用 `core/ui/component/FormRows.kt` 的三个原子件
- * （行式布局、定宽标签、可清空的日期行），不是复制粘贴出来的第二套。
+ * 页面自上而下是「这是什么卷 → 装在哪台机器上 → 什么时候装的 → 什么时候洗的」。
+ * 胶卷的固有属性（ISO / 类型 / 画幅 / 默认张数）**全部由型号带入**，
+ * 用户在这一页只填"这一卷独有"的信息。这是它与 D40/D41 那版最根本的差别：
+ * 那一版要用户为每一卷重抄一遍型号规格，抄错一次 ISO 就永久写进档案。
  *
- * ## 为什么品牌与型号分开填
+ * ## 顶栏不放「保存」
  *
- * `film_stocks` 上有 `(brand, model)` 唯一索引，而这正是"复用型号"的判据：
- * 用户建第二卷 Portra 400 时，只要品牌与型号都对上，就会复用同一条型号资料，
- * 不会在型号库里堆出一堆 `Kodak Portra 400` / `kodak portra 400` / `Portra 400`。
- * 合成一栏填的话，这个判断就退化成了字符串猜测。
+ * 与 D41 同一条结论：底部「创建胶卷」是唯一提交动作，同一动作不出现两次。
  *
- * ## 提交流程
+ * ## 底部按钮常驻
  *
- * 创建 = 查或建型号 → 建卷 → 按「可拍张数」一次生成整卷的帧，三步在同一个事务里
- * （D40）。所以这个按钮会写 1 + 1 + 36 行，比普通表单重，提交期间要禁用。
+ * `Scaffold` 的 `bottomBar` 而不是列表末尾的一个按钮：这一页内容会随键盘与
+ * 字号变高，把提交按钮放在滚动末尾意味着小屏用户每次都要划到底。
+ * 常驻按钮 + `imePadding()` 保证键盘弹出时它仍在手指能到的地方。
  *
- * @param isSubmitting 提交中：顶栏换成进度圈并禁用，避免连点建出两卷。
+ * @param form 当前表单。所有字段都是受控的，页面自己不存草稿。
+ * @param onBack 返回。**不在这里清表单**——清理是 Route 的职责，
+ *   因为创建成功与手动返回两条路径都要清，而这里只有一条。
  */
 @Composable
 fun RollCreateScreen(
     form: RollCreateForm,
+    stocks: List<FilmStockOption>,
+    cameras: List<CameraDevice>,
+    isSubmitting: Boolean,
     onBack: () -> Unit,
-    onBrandChange: (String) -> Unit,
-    onModelChange: (String) -> Unit,
-    onIsoChange: (String) -> Unit,
-    onFormatChange: (String) -> Unit,
-    onFramesChange: (String) -> Unit,
+    onStockSelected: (FilmStockOption) -> Unit,
+    onCameraSelected: (Long?) -> Unit,
+    onCameraAdded: (String) -> Unit,
     onLoadedAtChange: (Long?) -> Unit,
+    onDevelopedAtChange: (Long?) -> Unit,
+    onFramesStep: (Int) -> Unit,
     onNoteChange: (String) -> Unit,
     onSubmit: () -> Unit,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
-    isSubmitting: Boolean = false,
-    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
+    var showStockPicker by rememberSaveable { mutableStateOf(false) }
+    var showCameraPicker by rememberSaveable { mutableStateOf(false) }
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
 
-    // 有输入时返回要二次确认。没填过就直接走——每次都拦会让对话框变成噪音，
-    // 用户几轮之后条件反射地点「放弃」，真丢东西那一次也照样点
+    // 有输入时返回先问一句。系统返回键与顶栏返回走同一个判断，
+    // 否则两条路会给出不同行为（一个弹窗、一个直接走）
     val requestBack: () -> Unit = {
         if (form.hasInput) showDiscardDialog = true else onBack()
     }
+    BackHandler(enabled = form.hasInput) { showDiscardDialog = true }
 
-    BackHandler(onBack = requestBack)
+    val cameraName = cameras.firstOrNull { it.id == form.cameraId }?.displayName.orEmpty()
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            Column(modifier = Modifier.statusBarsPadding()) {
+                ScreenTopBar(
+                    title = stringResource(R.string.roll_create_title),
+                    onBack = requestBack,
+                )
+            }
+        },
+        bottomBar = {
+            SubmitBar(isSubmitting = isSubmitting, onSubmit = onSubmit)
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
                 .imePadding(),
         ) {
-            ScreenTopBar(
-                title = stringResource(R.string.roll_create_title),
-                onBack = requestBack,
-                actions = {
-                    SubmitAction(
-                        isSubmitting = isSubmitting,
-                        onClick = onSubmit,
-                    )
-                },
+            Spacer(modifier = Modifier.height(4.dp))
+
+            FilmStockCoverCard(
+                stock = form.stock,
+                onChangeClick = { showStockPicker = true },
             )
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-            ) {
-                FormTextFieldRow(
-                    label = stringResource(R.string.roll_field_brand),
-                    value = form.brand,
-                    onValueChange = onBrandChange,
-                    placeholder = stringResource(R.string.roll_field_brand_hint),
-                )
-                FormDivider()
+            Spacer(modifier = Modifier.height(16.dp))
 
-                FormTextFieldRow(
-                    label = stringResource(R.string.roll_field_model),
-                    value = form.model,
-                    onValueChange = onModelChange,
-                    placeholder = stringResource(R.string.roll_field_model_hint),
-                )
-                FormDivider()
+            SettingPickerRow(
+                iconRes = R.drawable.ic_field_camera,
+                label = stringResource(R.string.roll_field_camera),
+                value = cameraName,
+                placeholder = stringResource(R.string.roll_field_camera_hint),
+                onClick = { showCameraPicker = true },
+            )
+            FormDivider()
 
-                // 数字字段给数字键盘：比让用户打了字母再报「要填数字」友好得多
-                FormTextFieldRow(
-                    label = stringResource(R.string.roll_field_iso),
-                    value = form.iso,
-                    onValueChange = onIsoChange,
-                    placeholder = stringResource(R.string.roll_field_iso_hint),
-                    keyboardType = KeyboardType.Number,
-                )
-                FormDivider()
+            SettingDateRow(
+                iconRes = R.drawable.ic_field_date,
+                label = stringResource(R.string.roll_field_loaded_at),
+                value = form.loadedAt,
+                onValueChange = onLoadedAtChange,
+                placeholder = stringResource(R.string.roll_loaded_at_hint),
+            )
+            FormDivider()
 
-                FormTextFieldRow(
-                    label = stringResource(R.string.roll_field_format),
-                    value = form.format,
-                    onValueChange = onFormatChange,
-                    placeholder = stringResource(R.string.roll_field_format_hint),
-                )
-                FormDivider()
+            SettingStepperRow(
+                iconRes = R.drawable.ic_field_frames,
+                label = stringResource(R.string.roll_field_frames),
+                valueText = stringResource(R.string.roll_frames_value, form.frames),
+                onStep = onFramesStep,
+                decreaseDescription = stringResource(R.string.roll_frames_decrease),
+                increaseDescription = stringResource(R.string.roll_frames_increase),
+                // 边界处禁用按钮只是提示"到头了"，真正的夹取在 framesStepped
+                canDecrease = form.frames > RollLimits.FRAMES_RANGE.first,
+                canIncrease = form.frames < RollLimits.FRAMES_RANGE.last,
+            )
+            FormDivider()
 
-                FormTextFieldRow(
-                    label = stringResource(R.string.roll_field_frames),
-                    value = form.nominalFrames,
-                    onValueChange = onFramesChange,
-                    placeholder = stringResource(R.string.roll_field_frames_hint),
-                    keyboardType = KeyboardType.Number,
-                )
-                FormDivider()
+            SettingDateRow(
+                iconRes = R.drawable.ic_field_date,
+                label = stringResource(R.string.roll_field_developed_at),
+                value = form.developedAt,
+                onValueChange = onDevelopedAtChange,
+                placeholder = stringResource(R.string.roll_field_developed_at_hint),
+            )
 
-                FormDateRow(
-                    label = stringResource(R.string.roll_field_loaded_at),
-                    value = form.loadedAt,
-                    onValueChange = onLoadedAtChange,
-                    placeholder = stringResource(R.string.edit_date_unset),
-                )
-                FormDivider()
-
-                FormTextFieldRow(
-                    label = stringResource(R.string.roll_field_note),
-                    value = form.note,
-                    onValueChange = onNoteChange,
-                    placeholder = stringResource(R.string.roll_field_note_hint),
-                    singleLine = false,
-                    minLines = 2,
-                )
-
-                // 说明"创建时会写什么"，因为用户看不到帧被生成，但之后选帧时会用到
+            if (form.developedAt != null) {
                 Text(
-                    text = stringResource(R.string.roll_create_hint),
+                    text = stringResource(R.string.roll_developed_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 20.dp, bottom = 24.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
-        }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+            SettingNoteField(
+                iconRes = R.drawable.ic_field_note,
+                label = stringResource(R.string.roll_field_note),
+                value = form.note,
+                onValueChange = onNoteChange,
+                placeholder = stringResource(R.string.roll_field_note_hint),
+                maxLength = RollLimits.MAX_NOTE_LENGTH,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+
+    if (showStockPicker) {
+        FilmStockPickerSheet(
+            stocks = stocks,
+            selectedKey = form.stock?.key,
+            onSelect = { option ->
+                onStockSelected(option)
+                showStockPicker = false
+            },
+            onDismiss = { showStockPicker = false },
+        )
+    }
+
+    if (showCameraPicker) {
+        CameraPickerSheet(
+            cameras = cameras,
+            selectedId = form.cameraId,
+            onSelect = { id ->
+                onCameraSelected(id)
+                showCameraPicker = false
+            },
+            onAdd = onCameraAdded,
+            onDismiss = { showCameraPicker = false },
         )
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text(text = stringResource(R.string.roll_create_discard_title)) },
-            text = { Text(text = stringResource(R.string.roll_create_discard_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        onBack()
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.roll_create_discard_confirm),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) {
-                    Text(
-                        text = stringResource(R.string.roll_create_discard_cancel),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
+        DiscardDialog(
+            onDismiss = { showDiscardDialog = false },
+            onConfirm = {
+                showDiscardDialog = false
+                onBack()
             },
         )
     }
 }
 
 /**
- * 顶栏的创建动作。
+ * 底部提交区。
  *
- * 用文字而不是对勾图标：这是本页唯一的提交动作，图标要用户猜。
- * **不禁用**（除提交中）：与编辑页不同，这里没有"没改动"的概念——
- * 空表单提交会得到「品牌不能为空」这种可行动的提示，比一个灰掉的按钮
- * 让用户猜"为什么不能点"更好。
+ * 提交中把文案换成进度圈而不是只把按钮变灰：这一页的创建会写 36 行帧记录，
+ * 慢设备上有一两秒等待，一个灰掉的按钮说不清"是在处理还是卡住了"。
+ *
+ * 禁用态把容器降到 35% 不透明：内容是进度圈不是文字，不受 §1.1 的对比度约束；
+ * 用 M3 默认的 `onSurface @12%` 会让按钮在浅底上直接消失。
  */
 @Composable
-private fun SubmitAction(
+private fun SubmitBar(
     isSubmitting: Boolean,
-    onClick: () -> Unit,
+    onSubmit: () -> Unit,
 ) {
-    TextButton(
-        onClick = onClick,
-        enabled = !isSubmitting,
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) {
-        if (isSubmitting) {
-            val description = stringResource(R.string.roll_create_action_busy)
-            CircularProgressIndicator(
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Button(
+                onClick = onSubmit,
+                enabled = !isSubmitting,
                 modifier = Modifier
-                    .size(18.dp)
-                    .semantics { contentDescription = description },
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.roll_create_action),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    disabledContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Text(
+                        text = stringResource(R.string.roll_create_action_busy),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.roll_create_action_bottom),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun DiscardDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.roll_create_discard_title)) },
+        text = { Text(text = stringResource(R.string.roll_create_discard_message)) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(text = stringResource(R.string.roll_create_discard_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.roll_create_discard_cancel))
+            }
+        },
+    )
 }
