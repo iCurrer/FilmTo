@@ -92,6 +92,22 @@ dependencies {
     // 搜索（D49）的状态流用 debounce 做输入节流，需要虚拟时间才能测"敲字时不查库"。
     // 这不是运行时依赖：只在 debugUnitTest 的 classpath 上
     testImplementation(libs.junit.coroutines)
+    // Robolectric（D52）：只为"实际渲染一个 Composable 并看像素"这件事。
+    // 项目原先刻意不引它（`ARCHITECTURE §6`），本轮反转是因为 Dock 连着两次
+    // 出现只有真机才看得出的绘制缺陷（黑矩形 / 圆角丢失），而它们是**纯绘制**问题，
+    // 恰恰是 Robolectric 的 nativeGraphics 能截到的。作用域严格限制在 `core/ui`
+    // 的渲染测试，不拿它替代数据层单测
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+}
+
+android {
+    // Robolectric 要读 AndroidManifest 与资源，与 `testOptions` 绑定
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 ksp {

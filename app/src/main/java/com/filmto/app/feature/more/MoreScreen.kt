@@ -26,6 +26,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import com.filmto.app.R
 import com.filmto.app.core.ui.component.ScreenTopBar
 import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
@@ -52,6 +54,7 @@ import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
 @Composable
 fun MoreScreen(
     onOpenDevices: () -> Unit,
+    glassBackdrop: HazeState,
     modifier: Modifier = Modifier,
 ) {
     val dockOccupiedHeight = rememberDockOccupiedHeight()
@@ -60,6 +63,11 @@ fun MoreScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            // 一级页面必须把自己注册成 Dock 的采样源（D43/D52）：
+            // 小胶囊是 clear glass，采的是这个 state。漏注册的表现不是"跳变"，
+            // 而是**那个页面上的 Dock 看起来是另一个东西**——主人报的
+            // 「除了首页外其他页面的 dock 也是矩形的」里，有一半就是这里漏了
+            .hazeSource(glassBackdrop)
             .statusBarsPadding(),
     ) {
         ScreenTopBar(

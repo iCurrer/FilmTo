@@ -1,0 +1,178 @@
+package com.filmto.app.core.ui.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.filmto.app.core.ui.navigation.AppTab
+import com.filmto.app.core.ui.theme.FilmtoTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Dock 的实际绘制（D52）。
+ *
+ * ## 为什么这条测试必须存在
+ *
+ * Dock 在一天里连着出了两次**只有真机才看得见**的绘制缺陷：
+ *
+ * 1. `DockInnerShadowOverlay` 铺满矩形而外层没 `clip` → 胶囊外面露出**黑色直角**；
+ * 2. 只有首页注册了 `hazeSource`，「更多」页漏了 → 那个页面上的小胶囊采到空状态。
+ *
+ * 两者都不是逻辑错：`DockRoutesTest` 那种纯函数测试抓不到，代码审查也连漏两次。
+ * 所以这里引 Robolectric 的 `nativeGraphics`，**真的把 Composable 画成位图**再按像素断言：
+ *
+ * - 四个角必须是页面底色（**没有黑色矩形**）；
+ * - Dock 中心必须与页面底色不同（Dock 确实画出来了，否则上一条会假绿）；
+ * - 整张图里不出现成片的深色（内阴影最深只有 12%，不该出现黑块）。
+ *
+ * ## 它做不到什么
+ *
+ * 不验证玻璃（小胶囊的 Haze 在 Robolectric 上走 fallback）、不验证阴阳的**观感**、
+ * 不验证投影柔和度。它只守「形状对、没有色块跑出来」这条底线。
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w360dp-h740dp-xhdpi")
+class DockRenderTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    /** 页面底色 = 主题里的 CanvasWhite。用纯色避免把"照片暗部"误判成黑块。 */
+    private val pageColor = Color(0xFFFAFAFA)
+
+    /** Dock 在测试布局里的位置：底部、左右 16dp、下 40dp。 */
+    private val horizontalPaddingDp = 16f
+    private val bottomPaddingDp = 40f
+
+    private lateinit var bitmap: android.graphics.Bitmap
+
+    private fun renderDock(selected: AppTab = AppTab.HOME) {
+        compose.setContent {
+            FilmtoTheme {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(pageColor),
+                ) {
+                    FilmtoDock(
+                        selected = selected,
+                        onSelect = {},
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(
+                                start = horizontalPaddingDp.dp,
+                                end = horizontalPaddingDp.dp,
+                                bottom = bottomPaddingDp.dp,
+                            ),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+    }
+
+    /** dp → 像素。测试用 xhdpi，密度固定为 2。 */
+    private fun dpToPx(dp: Float): Int = (dp * 2).toInt()
+
+    private fun luma(pixel: Int): Int {
+        val r = (pixel shr 16) and 0xFF
+        val g = (pixel shr 8) and 0xFF
+        val b = pixel and 0xFF
+        return (r * 299 + g * 587 + b * 114) / 1000
+    }
+
+    @Test
+    fun `胶囊四角是页面底色而不是黑色矩形`() {
+        renderDock()
+
+        val left = dpToPx(horizontalPaddingDp)
+        val right = bitmap.width - left
+        val top = bitmap.height - dpToPx(bottomPaddingDp) - dpToPx(DockHeight.value)
+        val bottom = bitmap.height - dpToPx(bottomPaddingDp)
+
+        // 采样点落在 Dock 矩形的四个角**内侧 3px**：
+        // 50% 圆角在那里已经是页面底色；如果是"黑色矩形"，那里会是黑的
+        val corners = listOf(
+            Triple("左上", left + 3, top + 3),
+            Triple("右上", right - 4, top + 3),
+            Triple("左下", left + 3, bottom - 4),
+            Triple("右下", right - 4, bottom - 4),
+        )
+
+        corners.forEach { (name, x, y) ->
+            val actual = luma(bitmap.getPixel(x, y))
+            val expected = luma(pageColor.toArgb())
+            assertTrue(
+                "$name 角($x,$y) luma=$actual，页面底色 luma=$expected：" +
+                    "胶囊外面有色块（黑矩形缺陷回来了）",
+                kotlin.math.abs(actual - expected) <= 6,
+            )
+        }
+    }
+
+    @Test
+    fun `Dock 本体确实被画出来了`() {
+        // 对照组：如果连 Dock 都没画，"没有黑块"会假绿
+        renderDock()
+
+        val centerY = bitmap.height - dpToPx(bottomPaddingDp) - dpToPx(DockHeight.value) / 2
+        val dockPixel = luma(bitmap.getPixel(bitmap.width / 2, centerY))
+        val pagePixel = luma(bitmap.getPixel(bitmap.width / 2, bitmap.height / 3))
+
+        assertNotEquals("Dock 中心与页面底色相同，说明 Dock 没画出来", pagePixel, dockPixel)
+    }
+
+    @Test
+    fun `整张图没有成片的深色块`() {
+        renderDock()
+
+        // 14x14 的窗口：单根文字笔画（1~2px）不会填满它，而成片的黑块会
+        val window = 14
+        var darkWindows = 0
+        var y = 0
+        while (y < bitmap.height - window) {
+            var x = 0
+            while (x < bitmap.width - window) {
+                var darkPixels = 0
+                for (dy in 0 until window) {
+                    for (dx in 0 until window) {
+                        if (luma(bitmap.getPixel(x + dx, y + dy)) < 40) darkPixels++
+                    }
+                }
+                // 一半以上是深色 → 这是色块而不是笔画
+                if (darkPixels > window * window / 2) darkWindows++
+                x += window
+            }
+            y += window
+        }
+
+        assertEquals("有 $darkWindows 个区域是成片深色，胶囊外面漏出了黑块", 0, darkWindows)
+    }
+}
+
+/** 本地副本，避免测试依赖 `androidx.core.graphics`。 */
+private fun Color.toArgb(): Int =
+    (alpha * 255).toInt().shl(24) or
+        (red * 255).toInt().shl(16) or
+        (green * 255).toInt().shl(8) or
+        (blue * 255).toInt()

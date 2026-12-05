@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug 专属清单：为 Robolectric 的 `createComposeRule()` 注册宿主 Activity。
+
+  为什么必须显式声明：`createComposeRule()` 在测试里会去启动
+  `androidx.activity.ComponentActivity`。它属于 compose-ui-test 的测试 APK，
+  不在 release 的清单里，而 Robolectric 只在**本模块的合并清单**里找 Activity，
+  找不到就抛 `Unable to resolve activity for Intent { ... ComponentActivity }`。
+
+  只放 `debug` 源集：release 包里不该有任何测试用的组件。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Filmto" />
+    </application>
+</manifest>

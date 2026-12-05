@@ -217,7 +217,10 @@ fun FilmtoApp() {
 
             // 「更多」是一级页面（D51）：它有 Dock，没有返回箭头
             ROUTE_MORE -> stateHolder.SaveableStateProvider(key = ROUTE_MORE) {
-                MoreScreen(onOpenDevices = { route = ROUTE_DEVICES })
+                MoreScreen(
+                    onOpenDevices = { route = ROUTE_DEVICES },
+                    glassBackdrop = hazeState,
+                )
             }
 
             ROUTE_SETTINGS -> stateHolder.SaveableStateProvider(key = ROUTE_SETTINGS) {

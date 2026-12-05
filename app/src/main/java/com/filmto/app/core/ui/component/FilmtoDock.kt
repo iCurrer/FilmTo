@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -39,8 +38,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -328,6 +331,13 @@ fun FilmtoDock(
                 spotColor = DockFloatShadow,
             )
             .then(dockSurface)
+            // 必须裁剪：`DockInnerShadowOverlay` 是**子节点**，会铺满整个矩形测量区。
+            // 不裁剪它就会在胶囊外面露出四个黑色直角——D52 第一版的实际症状
+            // （主人报「有黑色矩形」）。
+            //
+            // 只靠 `background(shape)` 不够：那只把**背景**剪成圆角，子节点照旧铺满矩形。
+            // 放在整条修饰链的这里，对内容（内阴影、图标、文字、手势层）全部生效
+            .clip(shape)
             .selectableGroup(),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -566,44 +576,54 @@ private fun DockTab(
  *
  * ## 为什么它必须画在背景之上
  *
- * `drawBehind` 画在 `background` 之下、会被盖住。所以它是叠在内容层之前的一层
- * `Spacer` + `background(Brush)`：铺满 Dock、不参与布局、不接收点击。
- * 用 `Spacer` 而不是 `Box`：`Box` 会引入一个可放子节点的语义容器，
- * 读屏有可能在空 `Box` 上挂一个空节点；`Spacer` 明确表示「这里没有内容」。
+ * 它不能是 Dock 自己的 `background`（会被后续步骤覆盖），也不该用 `Modifier.drawBehind`
+ * （同样在背景之下）。所以它是一层独立子节点。
  *
- * ## 圆角
+ * **第一版这里出过一个真 bug**：当时用「两个 `Spacer` + `background(Brush)` 铺满」，
+ * 而 Dock 外层只有 `background(shape)`（只剪背景、不剪子节点），于是胶囊外面露出
+ * **四个黑色直角**——主人报的「有黑色矩形」就是它。
  *
- * 不额外裁剪：Dock 本体的 `background(shape)` 已经把背景剪成圆角，而这两条渐变
- * 只占顶部 12dp / 底部 18dp，落在圆角的过渡区以内——在 64dp 高的胶囊上，
- * 50% 圆角的曲率半径是 32dp，12dp 处的水平位移不到 2dp，肉眼看不出方角。
- * 加一层 `clip(shape)` 反而会让 `Spacer` 的测量多一次。
+ * ## 现在的双保险
+ *
+ * 1. Dock 外层已有 `clip(shape)`（D52 修复）；
+ * 2. 本层只画两条窄带，**不依赖外层裁剪**——将来谁把 `clip` 挪走也不会再漏色块。
+ *
+ * 两层都做，是因为这个缺陷对用户来说「整个导航栏变成一块黑方块」，代价太大。
  */
 @Composable
 private fun DockInnerShadowOverlay() {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Spacer(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(DockInnerShadowTop)
-                .background(
-                    Brush.verticalGradient(
-                        // 顶边只取一半浓度：它的作用是"框住高光"，不是"画一条暗边"
+    // 用 `Box` + `drawBehind` 而不是「两个 Spacer + background」：
+    // 后者要先把整条渐变铺满矩形再靠外层裁剪，一旦外层漏了 `clip` 就是黑矩形；
+    // 而 `drawBehind` 的两个 `drawRect` 只画那两条窄带，**不依赖裁剪**。
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val topHeight = DockInnerShadowTop.toPx()
+                val bottomHeight = DockInnerShadowBottom.toPx()
+
+                // 顶边：只取一半浓度。作用是"框住高光"，不是"画一条暗边"
+                drawRect(
+                    brush = Brush.verticalGradient(
                         colors = listOf(DockFrostInnerShade.copy(alpha = 0.5f), Color.Transparent),
+                        startY = 0f,
+                        endY = topHeight,
                     ),
-                ),
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        Spacer(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(DockInnerShadowBottom)
-                .background(
-                    Brush.verticalGradient(
+                    size = Size(size.width, topHeight),
+                )
+
+                // 底边：比顶边重、比顶边宽。「下半部背光」是厚度感的主要来源
+                drawRect(
+                    brush = Brush.verticalGradient(
                         colors = listOf(Color.Transparent, DockFrostInnerShade),
+                        startY = size.height - bottomHeight,
+                        endY = size.height,
                     ),
-                ),
-        )
-    }
+                    topLeft = Offset(0f, size.height - bottomHeight),
+                    size = Size(size.width, bottomHeight),
+                )
+            },
+    )
 }
 
 /** 顶边内阴影宽度。12dp：刚够盖住顶部圆角的过渡区，又不至于被看成一条暗带。 */
