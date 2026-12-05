@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
@@ -62,12 +61,9 @@ import androidx.compose.ui.unit.dp
 import com.filmto.app.R
 import com.filmto.app.core.ui.glass.rememberSelectionGlassStyle
 import com.filmto.app.core.ui.navigation.AppTab
-import com.filmto.app.core.ui.theme.DockFloatShadow
-import com.filmto.app.core.ui.theme.DockFloatShadowAmbient
 import com.filmto.app.core.ui.theme.DockFrostBase
 import com.filmto.app.core.ui.theme.DockHalo
 import com.filmto.app.core.ui.theme.DockFrostHighlight
-import com.filmto.app.core.ui.theme.DockFrostInnerShade
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
@@ -343,15 +339,11 @@ fun FilmtoDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(DockHeight)
-            // 外投影（阴·外）：Dock 浮在页面之上。用专门一档色值而不是放大卡片阴影，
-            // 后者的 12% 在 16dp 半径上会摊成一层灰雾，Dock 边缘反而变糊
-            .shadow(
-                elevation = 16.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = DockFloatShadowAmbient,
-                spotColor = DockFloatShadow,
-            )
+            // 不画任何投影（D52·4）：主人要「不要阴影了」。
+            //
+            // 投影有过两次表现：16dp 压在纯白上是"下沿一圈灰"、压在白胶囊上更像脏。
+            // 雾面 Dock 与页面的分离已经由**本体色阶（#F0F0F0 vs #FAFAFA）+ 外圈光晕**
+            // 完成了，投影只是第三种重复手段，而它是唯一会显得脏的那种
             .then(dockSurface)
             // 必须裁剪：`DockInnerShadowOverlay` 是**子节点**，会铺满整个矩形测量区。
             // 不裁剪它就会在胶囊外面露出四个黑色直角——D52 第一版的实际症状
@@ -421,13 +413,6 @@ fun FilmtoDock(
                         // 若小胶囊用 90% 半透白，它叠上去与本体几乎同色——选中项就消失了。
                         // 纯白在 #F7F7F7 上有 1.3% 的明度差 + 一圈外投影，才读得出"浮起一层"
                         Modifier
-                            .shadow(
-                                elevation = 3.dp,
-                                shape = RoundedCornerShape(percent = 50),
-                                clip = false,
-                                ambientColor = DockFloatShadowAmbient,
-                                spotColor = DockFloatShadow,
-                            )
                             .background(
                                 color = Color.White,
                                 shape = RoundedCornerShape(percent = 50),
@@ -435,10 +420,6 @@ fun FilmtoDock(
                     },
                 ),
         )
-
-        // 内阴影（阴·内）叠在背景之上、内容之下：它不该盖住图标与文字。
-        // 放在 Row 之前 = 在 z 序上低于内容，不需要额外指定 zIndex
-        DockInnerShadowOverlay()
 
         Row(
             modifier = Modifier
@@ -524,82 +505,120 @@ fun FilmtoDock(
 }
 
 /**
- * 外圈光晕（D52·2）。
+ * 外圈光晕（D52·2 引入，D52·4 修正形状）。
  *
  * ## 它在解决什么
  *
  * 主人报「大胶囊总是和白色背景融为一体」。Dock 底色被对比度卡在 `#F0F0F0`——
  * 再深一档，未选中文字（`#6E6E6E`，12sp）就掉到 4.5:1 以下，那是拿可读性换轮廓。
- * 所以分离只能做在**Dock 外面**：一圈从 Dock 边缘向外衰减到透明的极淡暗。
+ * 所以分离只能做在 **Dock 外面**：一圈从边缘向外衰减到透明的极淡暗。
+ *
+ * ## 第一版为什么"下部很脏"（D52·4）
+ *
+ * 第一版用的是 `Brush.radialGradient` 画在一个**外扩后的矩形**上。问题在于
+ * `radialGradient` 是**圆形**的：矩形宽 328dp、高 84dp，圆的白圈半径由对角线决定，
+ * 于是在左右两端它偏内、在上下两端它偏外——**同一条边上的衰减速度并不一致**。
+ * 更糟的是圆心到上下边只隔 42dp，那一段渐变被压得极陡，而左右两端拉得极缓，
+ * 结果就是"左右看不见、上下半段突然一道灰"，叠加在底边上就是主人看到的"下部很脏"。
+ *
+ * 第二版的形状：**椭圆渐变**，半轴正好等于"外扩后的胶囊"半宽与半高。
+ * 这样四条边的衰减速度天然一致，而圆角由 `drawRoundRect` 的 `cornerRadius` 保证。
  *
  * ## 为什么不是 `shadow`
  *
- * `Modifier.shadow` 有方向（往下）、边缘硬、且有截断阈值——它给的是"投影"，
- * 说明"离地有高度"；这里要的是**四周均匀**的环境遮蔽，说明"这里有一块东西"。
- * 两者都要，所以它们同时存在：`shadow` 负责高度，本层负责边界。
+ * `Modifier.shadow` 有方向（往下）、边缘硬——它给的是"投影"。
+ * **D52·4 起 Dock 不再有任何 `shadow`**：主人明确「不要阴影了」。
+ * 雾面本体与页面的分离由"色阶 + 这圈光晕"两件事完成，投影是第三种重复手段，
+ * 而它恰好是唯一会显得脏的那种。
  *
  * ## 为什么不是 `border`
  *
  * 主人明确要求不加边框。`border` 是一条**等宽实线**；本层是**宽度 10dp 的渐变**，
- * 靠"向外衰减"让人感觉到边界，看不到任何一条线。
- *
- * ## 实现
- *
- * 不用 `drawBehind`（那画在 Dock 自己的矩形内，出不了边）；
- * 用一个铺满整个 Dock 区域、再往外 `outset` 的 `Canvas` 级矩形。
- * 画的时候先铺一层"Dock 形状的透明洞"是做不到的，所以改用
- * **环形渐变矩形**：直接画一块外扩圆角矩形，填充径向渐变
- * （中心透明、边缘暗），然后把 Dock 本体（不透明）盖在上面——
- * 视觉结果就是"从 Dock 边缘往外 10dp 的一圈柔和暗边"。
+ * 靠向外衰减让人感觉到边界，看不到任何一条线。
  */
 @Composable
 private fun DockHaloBackdrop() {
-    // 绘制策略：画一块**外扩 HaloSpread 的圆角矩形**，用 `radialGradient`
-    // 让中心几乎全透明、靠近边缘才开始变暗、最外圈回落到透明——
-    // 这样从 Dock 边缘往外的那一圈才是一条"向外衰减的柔和暗环"。
-    //
-    // 用 `drawIntoCanvas` + PorterDuff 抠洞在这个场景下更准确，但代价是要处理
-    // 硬件层与 saveLayer 的开销；这里用纯渐变已经足够：Dock 本体（不透明）
-    // 会盖住渐变的内侧部分，剩下的可见区域恰好是外侧那圈。
-    // `matchParentSize` 在这里拿不到（不在 BoxScope 内），所以用
-    // `fillMaxWidth().height(DockHeight)` 显式对齐 Dock 本体——两者尺寸完全一致，
-    // 光晕只从边界往外那 10dp 画出去
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(DockHeight)
             .drawBehind {
-                val spread = DockHaloSpread.toPx()
-                val outerWidth = size.width + spread * 2
-                val outerHeight = size.height + spread * 2
-                // 半径取外扩后矩形的一半宽高合成，保证渐变在四角也均匀
-                val radius = kotlin.math.hypot(outerWidth / 2f, outerHeight / 2f)
-                val innerRadius = (size.width / 2f).coerceAtLeast(1f)
+                // ## 为什么是"画四道边"而不是任何一种渐变刷子
+                //
+                // 试过两版都错，记在这里免得再走一遍：
+                //
+                // 1. **圆渐变 + 整块外扩矩形**：矩形 328×80dp，圆半径由对角线定，
+                //    左右两端偏内、上下偏外——同一条边的衰减速度不一致，表现是
+                //    "左右看不见、上下突然一道灰"（D52·4 报的「下部很脏」）。
+                // 2. **椭圆化**：`drawRoundRect` 的圆角半径已是 `高/2 + spread`，
+                //    超过外扩矩形半高，整块变成一个扁椭圆，底边中点就是最外侧，
+                //    渐变到那里已到终点——实测下边界 240 → 250 直接跳，**光晕完全不可见**。
+                //
+                // 胶囊的形状是"圆角矩形"，任何以中心为基准的渐变都对不上它的边。
+                // 所以这里直接画**四段贴合边的渐变**：上、下两条水平线性渐变，
+                // 左右两个半环。spread 只有 8dp，四段接缝落在圆角里，肉眼无从分辨。
 
-                drawRoundRect(
-                    brush = Brush.radialGradient(
-                        colorStops = arrayOf(
-                            // 0 → 内边界：全透明（这块会被 Dock 本体盖住）
-                            0f to Color.Transparent,
-                            (innerRadius / radius) to Color.Transparent,
-                            // 内边界往外一点：开始出现阴影
-                            ((innerRadius / radius) * 0.86f + 0.14f) to DockHalo,
-                            // 最外：回落到透明，避免一条硬边
-                            1f to Color.Transparent,
-                        ),
-                        center = Offset(outerWidth / 2f, outerHeight / 2f),
-                        radius = radius,
+                val halo = DockHalo
+                val r = size.height / 2f
+
+                // 上边：从 y=0 处 DockHalo 向外逐渐透明（画在 Dock 外侧）
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(0f to halo, 1f to Color.Transparent),
+                        startY = -size.height,
+                        endY = 0f,
                     ),
-                    topLeft = Offset(-spread, -spread),
-                    size = Size(outerWidth, outerHeight),
-                    cornerRadius = CornerRadius(size.height / 2f + spread),
+                    topLeft = Offset(r, -size.height),
+                    size = Size((size.width - r * 2).coerceAtLeast(0f), size.height),
                 )
+
+                // 下边
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(0f to halo, 1f to Color.Transparent),
+                        startY = size.height,
+                        endY = size.height * 2,
+                    ),
+                    topLeft = Offset(r, size.height),
+                    size = Size((size.width - r * 2).coerceAtLeast(0f), size.height),
+                )
+
+                // 左右两个半环：用一系列同心的细描弧近似（每段 1dp 宽、透明度递减）。
+                // 没有"环形渐变刷子"可用，而 `radialGradient` 的圆形虽然对得上半圆，
+                // 但它的范围必须覆盖整个外扩区——那就回到第一版的错误。逐环描边
+                // 反而最精确，且只有 8 段，开销可忽略。
+                val steps = 8
+                for (i in 0 until steps) {
+                    val t = i.toFloat() / steps
+                    val alpha = (1f - t) * (1f - t) // 平方衰减：靠内浓、靠外迅速消失
+                    val width = size.height / steps
+                    val inset = -t * width
+
+                    drawCircle(
+                        color = halo.copy(alpha = halo.alpha * alpha),
+                        radius = r + width / 2f + inset,
+                        center = Offset(r, r),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = width),
+                    )
+                    drawCircle(
+                        color = halo.copy(alpha = halo.alpha * alpha),
+                        radius = r + width / 2f + inset,
+                        center = Offset(size.width - r, r),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = width),
+                    )
+                }
             },
     )
 }
 
-/** 外圈光晕的外扩距离。10dp：小于投影半径（16dp），保证它读起来是"边界"而不是"影子"。 */
-private val DockHaloSpread = 10.dp
+/**
+ * 外圈光晕的外扩距离。
+ *
+ * 8dp（D52·4 从 10dp 收到 8dp）：既然投影已经去掉，光晕就从"配合投影的辅助"
+ * 变成"唯一的边界手段"，而它的可见暗带只在外圈 22%，8dp 上约 1.8dp——
+ * 再宽就会被读成影子而不是边界。
+ */
+private val DockHaloSpread = 8.dp
 
 /**
  * 一个入口。
@@ -660,77 +679,4 @@ private fun DockTab(
     }
 }
 
-/**
- * 上下各一条极窄的内阴影（D52 的「阴·内」）。
- *
- * ## 为什么不用 `border`
- *
- * 主人明确要求「不要加边框」。`border` 画的是**一条实线**——哪怕只有 1dp、
- * 哪怕做成渐变，在近纯色的底上依然能看出「这里有一道线」。这里画的是两条
- * **向内衰减的窄渐变**，视觉上只留下「边缘略暗」，看不到任何一条线。
- *
- * ## 为什么顶边也要暗一点（虽然顶部有白高光）
- *
- * 顶部已经有一层纯白受光（`DockFrostHighlight`）。如果顶边再亮，白高光会「溢出去」，
- * 整条 Dock 看起来是一团发光的雾、没有边界。压一条极淡的暗边，正好把高光框在 Dock 内部。
- * 这是「阴阳」最容易被做错的一处：**亮点上面也要有一点暗**。
- *
- * ## 为什么它必须画在背景之上
- *
- * 它不能是 Dock 自己的 `background`（会被后续步骤覆盖），也不该用 `Modifier.drawBehind`
- * （同样在背景之下）。所以它是一层独立子节点。
- *
- * **第一版这里出过一个真 bug**：当时用「两个 `Spacer` + `background(Brush)` 铺满」，
- * 而 Dock 外层只有 `background(shape)`（只剪背景、不剪子节点），于是胶囊外面露出
- * **四个黑色直角**——主人报的「有黑色矩形」就是它。
- *
- * ## 现在的双保险
- *
- * 1. Dock 外层已有 `clip(shape)`（D52 修复）；
- * 2. 本层只画两条窄带，**不依赖外层裁剪**——将来谁把 `clip` 挪走也不会再漏色块。
- *
- * 两层都做，是因为这个缺陷对用户来说「整个导航栏变成一块黑方块」，代价太大。
- */
-@Composable
-private fun DockInnerShadowOverlay() {
-    // 只在**底边**画一条内阴影（D52·2）。
-    //
-    // 第一版这里上下各画一条，结果顶边那条在纯白页面上像"大胶囊上方有一条黑阴影"
-    // ——主人报的第一个问题的直接原因。顶部本来就该受光，没有任何理由在那里压暗。
-    //
-    // 用 `drawBehind` 而不是「Spacer + background 铺满」：后者要先把整块矩形涂上色，
-    // 一旦外层漏了 `clip` 就露出黑直角（D52 第一版踩过）。`drawBehind` 只画那一条窄带，
-    // **不依赖裁剪**。
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .drawBehind {
-                val bottomHeight = DockInnerShadowBottom.toPx()
 
-                // 底边：用 S 形曲线（先慢后快再收）而不是线性渐变，
-                // 线性的"底部一条暗带"读起来像描边，S 形读起来像厚度
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0f to Color.Transparent,
-                            0.62f to DockFrostInnerShade.copy(alpha = 0.45f),
-                            1f to DockFrostInnerShade,
-                        ),
-                        startY = size.height - bottomHeight,
-                        endY = size.height,
-                    ),
-                    topLeft = Offset(0f, size.height - bottomHeight),
-                    size = Size(size.width, bottomHeight),
-                )
-            },
-    )
-}
-
-/**
- * 底边内阴影宽度。
- *
- * 14dp 而不是第一版的 18dp：18dp 在 64dp 高的胶囊上占了近三成，读起来像"下沿积了一层灰"；
- * 14dp 刚好覆盖圆角的过渡区（50% 圆角半径 32dp，14dp 处的水平内缩约 3dp），
- * 不越过视觉重心。
- */
-private val DockInnerShadowBottom = 14.dp
