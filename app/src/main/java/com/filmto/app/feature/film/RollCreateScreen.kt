@@ -76,6 +76,8 @@ fun RollCreateScreen(
     form: RollCreateForm,
     stocks: List<FilmStockOption>,
     cameras: List<CameraDevice>,
+    /** 型号 → 剩余库存（D55）。未登记库存的型号不显示这一行。 */
+    remainingByKey: Map<String, Int>,
     isSubmitting: Boolean,
     onBack: () -> Unit,
     onStockSelected: (FilmStockOption) -> Unit,
@@ -201,6 +203,7 @@ fun RollCreateScreen(
         FilmStockPickerSheet(
             stocks = stocks,
             selectedKey = form.stock?.key,
+            remainingByKey = remainingByKey,
             onSelect = { option ->
                 onStockSelected(option)
                 showStockPicker = false

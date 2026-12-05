@@ -438,6 +438,8 @@ private fun RollCreateRoute(
     val isSubmitting by createViewModel.isSubmitting.collectAsStateWithLifecycle()
     val stocks by createViewModel.stocks.collectAsStateWithLifecycle()
     val cameras by createViewModel.cameraDevices.collectAsStateWithLifecycle()
+    // 库存剩余量（D55）：只用于在选择器里显示「剩 N 卷」，不参与建卷校验
+    val remainingByKey by createViewModel.inventoryRemaining.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -481,6 +483,7 @@ private fun RollCreateRoute(
         form = form,
         stocks = stocks,
         cameras = cameras,
+        remainingByKey = remainingByKey,
         isSubmitting = isSubmitting,
         onBack = {
             createViewModel.leave()

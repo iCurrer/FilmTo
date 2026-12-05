@@ -107,6 +107,14 @@ fun FilmStockPickerSheet(
     selectedKey: String?,
     onSelect: (FilmStockOption) -> Unit,
     onDismiss: () -> Unit,
+    /**
+     * 型号对齐键（`stockIdentityKey`）→ 剩余库存（D55）。缺失表示"没登记过"，那一行不显示库存。
+     *
+     * 键不能用 `FilmStockOption.key`：预置型号的 key 是常量 slug，数据库里没有这个值。
+     * 不传体积更大的 `InventoryStock`：选择器只画一句「剩 N 卷」，
+     * 把已用量、封面这些无关字段一起塞进来，会让这个纯展示组件依赖库存模型。
+     */
+    remainingByKey: Map<String, Int> = emptyMap(),
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by rememberSaveable { mutableStateOf("") }
@@ -152,6 +160,7 @@ fun FilmStockPickerSheet(
                     onFilterChange = { filterIndex = filters.indexOf(it) },
                     stocks = visible,
                     selectedKey = selectedKey,
+                    remainingByKey = remainingByKey,
                     onSelect = onSelect,
                     onOpenCustom = { customMode = true },
                 )
@@ -169,6 +178,7 @@ private fun ColumnScope.PickerContent(
     onFilterChange: (StockListFilter) -> Unit,
     stocks: List<FilmStockOption>,
     selectedKey: String?,
+    remainingByKey: Map<String, Int>,
     onSelect: (FilmStockOption) -> Unit,
     onOpenCustom: () -> Unit,
 ) {
@@ -207,6 +217,7 @@ private fun ColumnScope.PickerContent(
                 StockRow(
                     option = option,
                     selected = option.key == selectedKey,
+                    remaining = remainingByKey[option.identityKey],
                     onClick = { onSelect(option) },
                 )
             }
@@ -302,6 +313,7 @@ private fun SearchField(
 private fun StockRow(
     option: FilmStockOption,
     selected: Boolean,
+    remaining: Int?,
     onClick: () -> Unit,
 ) {
     Row(
@@ -360,6 +372,19 @@ private fun StockRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // 已登记库存才画（D55）。没登记就整行不出现——摆一个"剩 0 卷"
+            // 会让从没录过库存的用户以为自己的卷被扣光了
+            inventoryRemainingText(remaining)?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (remaining == 0) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                )
+            }
         }
 
         if (selected) {

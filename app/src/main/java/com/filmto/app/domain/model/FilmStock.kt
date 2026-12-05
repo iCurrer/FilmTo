@@ -74,7 +74,23 @@ data class FilmStockOption(
 ) {
 
     val displayName: String get() = filmDisplayName(brand, model) ?: model
+
+    /** 与库存行对齐用的键（D55）。见 [stockIdentityKey]。 */
+    val identityKey: String get() = stockIdentityKey(brand, model)
 }
+
+/**
+ * 「同一个型号」的跨表判定键（D55）。
+ *
+ * 预置型号的 `key` 是常量 slug（`kodak-gold-200`），数据库里的型号行没有这个 slug，
+ * 两边**唯一共同的标识就是品牌 + 型号**。所以库存与选择器的对齐一律用这个函数，
+ * 不允许各自 `"$brand|$model"` 拼一遍：只要一处忘了 lowercase、一处没 trim，
+ * 库存提示就会静默消失——而"提示不出现"和"没有库存"在界面上长得一模一样。
+ *
+ * 与 `mergeFilmStocks` 的去重口径保持一致（trim + 忽略大小写）。
+ */
+fun stockIdentityKey(brand: String, model: String): String =
+    "${brand.trim().lowercase()}|${model.trim().lowercase()}"
 
 /**
  * 型号选择器的最终列表：预置在前，用户自建过的在后，同型号只留一条。

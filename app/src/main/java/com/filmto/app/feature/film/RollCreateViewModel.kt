@@ -12,7 +12,9 @@ import com.filmto.app.domain.model.CameraDevice
 import com.filmto.app.domain.model.FilmStockOption
 import com.filmto.app.domain.model.PresetFilmStocks
 import com.filmto.app.domain.model.RollCreationResult
+import com.filmto.app.domain.model.stockIdentityKey
 import com.filmto.app.domain.repository.CameraRepository
+import com.filmto.app.domain.repository.InventoryRepository
 import com.filmto.app.domain.usecase.CreateFilmRollUseCase
 import com.filmto.app.domain.usecase.ObserveFilmStocksUseCase
 import java.time.ZoneId
@@ -24,6 +26,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -54,6 +58,7 @@ class RollCreateViewModel(
     private val createRoll: CreateFilmRollUseCase,
     observeStocks: ObserveFilmStocksUseCase,
     private val cameras: CameraRepository,
+    private val inventory: InventoryRepository,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
@@ -85,6 +90,32 @@ class RollCreateViewModel(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = emptyList(),
+        )
+
+    /**
+     * 型号 key → 剩余库存（D55）。
+     *
+     * 键与 `FilmStockOption.key` 对齐（均为 `brand|model` 小写），因为库存行可能来自
+     * 预置型号，而预置型号在数据库里没有"稳定 id"——用品牌型号拼才是唯一共同的键。
+     *
+     * **读取失败一律当"没有库存"**：这只是一句提示，让整页在选择器上崩掉或卡在
+     * 载入态是不划算的。`catch` 发一个空表，用户最多看不到「剩 N 卷」。
+     */
+    val inventoryRemaining: StateFlow<Map<String, Int>> = inventory
+        .observeStocks()
+        .map { list ->
+            list.mapNotNull { stock ->
+                stock.remaining?.let { stockIdentityKey(stock.brand, stock.model) to it }
+            }.toMap()
+        }
+        .catch { error ->
+            Log.w(TAG, "读取库存失败，按无库存处理", error)
+            emit(emptyMap())
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyMap(),
         )
 
     private val _effects = MutableSharedFlow<RollCreateEffect>(extraBufferCapacity = 1)
@@ -208,6 +239,7 @@ class RollCreateViewModel(
                     createRoll = container.createFilmRollUseCase,
                     observeStocks = container.observeFilmStocksUseCase,
                     cameras = container.cameraRepository,
+                    inventory = container.inventoryRepository,
                 )
             }
         }
