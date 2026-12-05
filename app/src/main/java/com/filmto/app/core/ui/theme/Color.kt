@@ -172,3 +172,22 @@ val DockFloatShadowAmbient = Color(0x0F000000)
  * **不进入 ColorScheme**：它描述的是"归档"这一个语义状态，不是主题分层色。
  */
 val ArchivedSurface = Color(0xFFEDEDED)
+
+/**
+ * 选中胶囊的降级底色（无采样源时的实心等价色）。
+ *
+ * 等于"白 55% 叠在 `#F0F0F0` 上"的合成结果 `#F8F8F8`——玻璃与实心在这个场景下
+ * **必须看起来是同一块东西**，否则 @Preview 与真机是两套设计。
+ *
+ * 它与本体只差 luma 8，这就是为什么 `DockRenderTest` 的那条层次断言量的是
+ * **描边**而不是填充：填充永远只差几级，撑不起"选中"。
+ */
+val SelectionFallback = Color(0xFFF8F8F8)
+
+/**
+ * 选中胶囊的描边色（与玻璃的 rim highlight 同值）。
+ *
+ * 纯白对 Dock 本体 `#F0F0F0` 是 **1.140:1**（luma 255 vs 240，差 15）——
+ * 这条线是"选中"唯一可靠的视觉信号：玻璃填充与本体只差 luma 4，单靠色差看不出来。
+ */
+val SelectionEdgeOutline = Color.White

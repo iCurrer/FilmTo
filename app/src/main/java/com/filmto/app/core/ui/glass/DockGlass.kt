@@ -49,8 +49,29 @@ private const val DockFrostAlpha = 0.86f
 /**
  * 选中胶囊的白霜浓度（`GlassStyle.clear`）。
  *
- * 0.62 是**另一条**对比度推导的结果——胶囊只承载**选中项**，而选中项的文字色是
- * `onSurface` `#1A1A1A`，比未选中的 `#5C5C5C` 深得多，因此可以承受更透的底：
+ * ## 真机实测把下限钉死了（D51 修复）
+ *
+ * 曾试过 0.25（想让玻璃更透、更像"能看见背后"）：真机量到胶囊内 luma **102**，
+ * 选中文字 `#111` 在上面只有 **2.65:1** —— 标签直接读不清。
+ *
+ * | 白霜 | 背后近黑时的合成 | `#111` 文字对比 | 结论 |
+ * | --- | --- | --- | --- |
+ * | 0.25 | `#585858` | 2.65:1 | ✗ 不可读 |
+ * | 0.40 | `#797979` | 4.34:1 | ✗ 差一点 |
+ * | **0.55** | **`#9B9B9B`** | **6.79:1** | ✓ 有余量 |
+ * | 0.62（原值） | `#AAAAAA` | 8.13:1 | ✓ 但更偏实心 |
+ *
+ * 取 **0.55**：既过 AA 且留 2.2 的余量，又比原来的 0.62 更透一点。
+ *
+ * ## 边界不归它管（这是本次修复最关键的一条）
+ *
+ * 白霜高低决定"能不能看见背后"，**不决定"哪一格被选中"**：
+ * 在 `#F0F0F0` 的本体上，0.55 的合成色 `#F4F4F4` 与本体只差 luma 4。
+ * 选中信号由**纯白 rim 描边**承担（255 vs 240，差 15，1.140:1）。
+ * 别再用"调白霜"去解决"看不出选中"——那是两个不同的通道。
+ *
+ * ## 以下为旧版推导（0.62 的来历，保留作对照）
+ *
  *
  * | 白霜 | 合成后 | `onSurface` `#1A1A1A` 对比度 |
  * | --- | --- | --- |
@@ -64,7 +85,7 @@ private const val DockFrostAlpha = 0.86f
  * 它的 `onSurfaceVariant` 在这层白霜上只有 3.4:1，不达标。所以拖动期间所有入口的
  * 内容色必须临时提到 `onSurface`——这条约束在 `FilmtoDock` 里实现，不能删。
  */
-private const val SelectionFrostAlpha = 0.62f
+private const val SelectionFrostAlpha = 0.55f
 
 /**
  * 降级遮罩不透明度。
@@ -109,7 +130,7 @@ private const val CapsuleCornerPercent = 50
  * 白色描边会变成一圈亮框（同样丑），届时需要另推一套深色值
  * （推测方向：`White @ 30%` + `Black @ 20%` 的 edgeShadow）。**待真机验证**。
  */
-private val DockEdgeOutlineColor = Color.White.copy(alpha = 0.72f)
+private val DockEdgeOutlineColor = Color.White.copy(alpha = 0.95f)
 private val DockEdgeOutlineWidth = 0.9.dp
 private const val DockEdgeOutlineTopBottomStrength = 0.9f
 

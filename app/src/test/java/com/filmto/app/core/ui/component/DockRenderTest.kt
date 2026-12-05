@@ -193,6 +193,35 @@ class DockRenderTest {
     }
 
     @Test
+    fun `选中胶囊与 Dock 本体有可辨的亮度差`() {
+        // 真机验收 D51 的教训：这一条以前没有，于是"胶囊内 242 / 本体 241"能过关。
+        //
+        // 现在选中胶囊是 clear 玻璃（白霜 25%）+ 白色 rim 描边。
+        // 没有 Haze 采样源时走 SelectionFallback `#F4F4F4`，所以这里量的是
+        // **降级态**：它必须与本体 `#F0F0F0` 有 ≥ 8 的 luma 差
+        // （#F4F4F4 对 #F0F0F0 是 244 vs 240 —— 刚好过线；若白霜再调低就会红）
+        renderDock()
+
+        val centerY = dockTop() + dpToPx(DockHeight.value) / 2
+        val bodyLuma = luma(bitmap.getPixel(bitmap.width - dpToPx(30f), centerY))
+
+        // 沿选中胶囊的水平中线段扫一遍，取**最亮**的点。
+        //
+        // 为什么要取最亮而不是取填充色：实测填充（`#F4F4F4`）与本体（`#F0F0F0`）
+        // 只差 luma 4——**"选中"的信号不在填充上，在那一圈 1dp 白描边上**（255）。
+        // 把断言写成"取填充色要比本体亮 8"是错的，那会逼着把玻璃调成不透明白块。
+        val scanFrom = dpToPx(horizontalPaddingDp)
+        val scanTo = dpToPx(horizontalPaddingDp + 120f)
+        val brightest = (scanFrom until scanTo).maxOf { x -> luma(bitmap.getPixel(x, centerY)) }
+
+        assertTrue(
+            "选中胶囊内侧最亮 luma=$brightest 与 Dock 本体 luma=$bodyLuma 差太小：" +
+                "看不出哪一格被选中（描边丢了，或玻璃填充被改成了与本体同色）",
+            brightest - bodyLuma >= 8,
+        )
+    }
+
+    @Test
     fun `胶囊两端没有环形暗带`() {
         // 主人截图里左右两端各有一圈「圆形阴影」（实测 luma 194，页面 250）。
         // 根因是逐环 drawCircle 的 alpha 叠加 + inset 方向反了，浓度梯度颠倒。

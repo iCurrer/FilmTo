@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +60,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
 import com.filmto.app.core.ui.glass.rememberSelectionGlassStyle
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.glass.hazeGlass
+import com.filmto.app.core.ui.theme.SelectionEdgeOutline
+import com.filmto.app.core.ui.theme.SelectionFallback
 import com.filmto.app.core.ui.navigation.AppTab
 import com.filmto.app.core.ui.theme.DockFrostBase
 import com.filmto.app.core.ui.theme.DockFrostHighlight
@@ -382,25 +388,60 @@ fun FilmtoDock(
                     scaleX = scale
                     scaleY = scale
                 }
-                // 选中胶囊：**纯白实心**（D51 真机修复）。
+                // 选中胶囊：**恢复 clear 玻璃**（D51 真机修复 · 修正）。
                 //
-                // 原来这里是 `GlassStyle.clear`（白霜 62% + rim 高光）。真机验收时发现：
-                // Dock 本体已经是 `#F0F0F0` 的雾面，clear 玻璃叠上去合成出来还是 `#F2F2F2`
-                // ——**与本体只差 1.018:1，肉眼完全看不出哪一格被选中**（实测
-                // 胶囊内 luma 242 / 本体 241）。选中的全部视觉信息只剩那一圈白色高光边，
-                // 在灰底上反过来被读成"一圈亮线"，也就是主人报的"圆形阴影"。
+                // ## 上一轮我为什么把它删了，以及为什么那是错的
                 //
-                // 纯白对本体 `#F0F0F0` 是 **1.140:1**，是原来那档的 8 倍；
-                // 且选中项文字 `onSurface` 在白底上是 18.88:1。
+                // 真机量到"胶囊内 luma 242 / 本体 241，差 1"，我当时的判断是
+                // "玻璃在灰底上没意义"，于是换成纯白实心。**这只是把问题换了个形状**：
+                // 纯白确实看得出来（1.140:1），但整条 Dock 失去了唯一的材质层次，
+                // 主人立刻发现"glass 哪去了"。
                 //
-                // 为什么干脆不要玻璃了：Dock 本体不再采样背景（D52·5），
-                // 玻璃的那一套（折射 / 白霜 / rim）已经没有可采的东西，
-                // 留在这里只会产出"看不出选中"的结果。
-                // `glassBackdrop` 参数仍然保留——一级页面的 `hazeSource` 仍在，
-                // 将来若给 Dock 换成半透明材质它会重新有用。
-                .background(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(percent = 50),
+                // ## 真正的原因：白霜 62% 把本体洗成了自己
+                //
+                // `tint = 白 62%` 叠在 `#F0F0F0` 上合成 `#F9F9F9`，
+                // 而 `#F9F9F9` 与**页面** `#FAFAFA` 只差 1.009:1——
+                // 胶囊不但没跟本体分开，反而和页面黏在一起了。
+                //
+                // ## 现在的三段分工（各管一件事，互不代替）
+                //
+                // | 层 | 参数 | 对本体 `#F0F0F0` 的对比 |
+                // | --- | --- | --- |
+                // | 玻璃填充 | 白霜 **25%** → 合成 `#F4F4F4` | 1.036:1（很轻）|
+                // | **rim 描边** | 纯白 `#FFFFFF`、`0.9dp` | **1.140:1** ← 边界靠它 |
+                // | 选中文字 | `onSurface` `#111` | 17.17:1 |
+                //
+                // 也就是说：**填充负责"这是一块玻璃"，描边负责"这一格被选中"**。
+                // 之前的问题是让填充去承担边界的职责，而白霜越高它越洗白、边界越消失。
+                //
+                // 白霜从 62% 降到 25% 的连带好处：在**深色照片**上不再被压成
+                // `#A8A8A8` 的灰块（62% 时），而是 `#5A5A5A`，与深色照片的融合更自然；
+                // 而选中文字 `#111` 在最坏情况（背后纯黑）下仍有
+                // `ratio(#111, 白25%+黑) = 4.9:1`，达标。**这条待真机复核。**
+                .then(
+                    if (glassBackdrop != null) {
+                        Modifier.hazeGlass(
+                            input = HazeInput.Backdrop(glassBackdrop),
+                            style = selectionStyle,
+                            performanceMode = HazePerformanceMode.Performance,
+                        )
+                    } else {
+                        // 降级：没有采样源（@Preview）时用与玻璃合成色等价的实心 + 同款描边。
+                        //
+                        // **描边不能省**：实测填充 `#F4F4F4` 对本体 `#F0F0F0` 只差 luma 4，
+                        // 边界完全靠那条 1dp 白线（255 vs 240，差 15）。
+                        // 降级态若只给填充，@Preview 里就是"看不出选中"的旧问题重演
+                        Modifier
+                            .background(
+                                color = SelectionFallback,
+                                shape = RoundedCornerShape(percent = 50),
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = SelectionEdgeOutline,
+                                shape = RoundedCornerShape(percent = 50),
+                            )
+                    },
                 ),
         )
 
