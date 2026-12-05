@@ -97,6 +97,7 @@
 - 首页视觉以 `DESIGN_BASELINE §5 / §10` 为准；`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**（图上标题「胶片档案」已作废，卡片出界已作废）。
 - 新增页面的接入方式：feature 四件套 → 用例进 `AppContainer` → 在 `FilmtoApp.kt` 挂载。禁止在页面内部自行导航。
 - **卡片叠层（D48）**：首页卡片只画「日期 · 地点」一行，胶卷型号与帧号**不再上图**但仍进 `contentDescription`。不要因为「看不见」就把它们从读屏里删掉；也不要再把文字加回照片上——那是主人真机确认过的观感问题。`FrameBadge` 组件已删除，`MediaInk` / `MediaBadgeScrim` 两个 token 保留但当前无使用。
+- **Dock（D52）**：大胶囊是**雾面**（白→`#F7F7F7` 渐变 + 上下内阴影 + 16dp 外投影），**不采样背景、不加任何 `border`**；小胶囊仍是 `GlassStyle.clear`。Dock 显示与否由 `DockRoutes.isSecondary()` 判定，**不要改回 shell 里的一串 `||`**——`roll-detail-<id>` 就是那样漏掉的，表现为「详情页多出一条 Dock」。「阴阳」指三笔：顶部白高光（阳）、上下 12/18dp 内阴影（阴·内，不是边框）、16dp 外投影（阴·外），删任一笔都会退回「贴了一张纸」。
 - **设备（D51）**：`DeviceLibraryRepository` **没有 delete**，并且有一条用例（`仓储没有提供删除方法`）守着接口形状。移除设备只能走归档；`updateProfile` 不写 `archivedAt`（写了会让编辑把归档设备复活）。设备卡片与编辑页的视觉**照抄**胶卷库 §13.1，不要"另设计一套像的"。
 - **搜索（D49）**：`Idle / Empty / Failed` 三态必须分开画；空关键词**不发查询**（`LIKE '%%'` 会把全库当命中）；SQL 只按 `PhotoSearch.sqlTerm`（最长的一个词）过滤、多词由 `PhotoSearch.matches` 在内存收紧，**两条路共用同一个纯函数**，改一处必须改另一处。多词跨字段**有意不命中**（§13.7 D-10），不要「顺手改成模糊匹配」。
 
