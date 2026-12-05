@@ -7,6 +7,7 @@ import com.filmto.app.data.local.dao.FrameRecordDao
 import com.filmto.app.data.local.entity.FilmRollEntity
 import com.filmto.app.data.local.entity.FilmStockEntity
 import com.filmto.app.data.local.entity.FrameRecordEntity
+import com.filmto.app.data.local.entity.InventoryBatchEntity
 import com.filmto.app.data.local.model.FilmRollDetailRow
 import com.filmto.app.data.local.model.FilmRollRow
 import com.filmto.app.data.local.model.FrameCellRow
@@ -16,6 +17,7 @@ import com.filmto.app.domain.model.FilmType
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollPersistResult
 import com.filmto.app.domain.model.RollStatus
+import com.filmto.app.domain.model.StockChangeReason
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -57,6 +59,7 @@ class RollCreateIntegrityTest {
     private lateinit var stocks: FakeStockDao
     private lateinit var rolls: FakeRollDaoForCreate
     private lateinit var frames: FakeFrameDao
+    private lateinit var inventory: FakeInventoryDao
     private lateinit var transactions: FakeTransactions
 
     private val now = 1_767_000_000_000L
@@ -65,17 +68,20 @@ class RollCreateIntegrityTest {
         stocks = FakeStockDao()
         rolls = FakeRollDaoForCreate()
         frames = FakeFrameDao()
+        inventory = FakeInventoryDao()
         transactions = FakeTransactions()
-        // 三个假 DAO 都要能回答"我这次写入发生在事务里吗"，所以共享同一个深度探针
+        // 四个假 DAO 都要能回答"我这次写入发生在事务里吗"，所以共享同一个深度探针
         val probe = { transactions.depth }
         stocks.depthProbe = probe
         rolls.depthProbe = probe
         frames.depthProbe = probe
+        inventory.depthProbe = probe
         return OfflineFilmRollRepository(
             transactions = transactions,
             filmRollDao = rolls,
             filmStockDao = stocks,
             frameRecordDao = frames,
+            inventoryDao = inventory,
             mediaRoot = File(folder.root, "media"),
         )
     }
@@ -255,6 +261,55 @@ class RollCreateIntegrityTest {
 
         assertTrue("画幅不同也是冲突，实际：$result", result is RollPersistResult.StockConflict)
         assertEquals(0, rolls.inserted.size)
+    }
+
+    // ---- 库存联动（D55） ----
+
+    @Test
+    fun `有库存时建卷自动扣一并写回指该卷的消耗流水`() = runBlocking {
+        val repository = repository()
+        stocks.seed(FilmStockEntity(id = 5L, brand = "Kodak", model = "Gold 200", iso = 200, format = "135",
+            filmType = FilmType.COLOR_NEGATIVE, nominalFrames = 36, coverKey = "GOLD_200",
+            createdAt = now, updatedAt = now))
+        inventory.seed(InventoryBatchEntity(id = 9L, filmStockId = 5L, quantity = 2,
+            createdAt = now, updatedAt = now))
+
+        val result = repository.createRoll(creation())
+
+        assertTrue(result is RollPersistResult.Created)
+        assertEquals(1, inventory.batches.getValue(9L).quantity)
+        val movement = inventory.movements.single()
+        assertEquals(-1, movement.changeQty)
+        assertEquals(StockChangeReason.CONSUME, movement.reason)
+        assertEquals("流水必须回指刚创建的卷", 1L, movement.linkedRollId)
+        assertTrue("扣减与流水必须和建卷同事务", inventory.writesInsideTransaction.all { it })
+    }
+
+    @Test
+    fun `没有库存记录时仍允许补录且不写消耗流水`() = runBlocking {
+        val repository = repository()
+
+        val result = repository.createRoll(creation())
+
+        assertTrue(result is RollPersistResult.Created)
+        assertTrue(inventory.batches.isEmpty())
+        assertTrue(inventory.movements.isEmpty())
+    }
+
+    @Test
+    fun `库存为零时允许补录但不会扣成负数或写假流水`() = runBlocking {
+        val repository = repository()
+        stocks.seed(FilmStockEntity(id = 5L, brand = "Kodak", model = "Gold 200", iso = 200, format = "135",
+            filmType = FilmType.COLOR_NEGATIVE, nominalFrames = 36, coverKey = "GOLD_200",
+            createdAt = now, updatedAt = now))
+        inventory.seed(InventoryBatchEntity(id = 9L, filmStockId = 5L, quantity = 0,
+            createdAt = now, updatedAt = now))
+
+        val result = repository.createRoll(creation())
+
+        assertTrue(result is RollPersistResult.Created)
+        assertEquals(0, inventory.batches.getValue(9L).quantity)
+        assertTrue(inventory.movements.isEmpty())
     }
 
     // ---- 事务边界 ----

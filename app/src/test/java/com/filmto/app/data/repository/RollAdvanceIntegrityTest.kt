@@ -95,6 +95,7 @@ class RollAdvanceIntegrityTest {
         filmRollDao = dao,
         filmStockDao = StubStockDao(),
         frameRecordDao = StubFrameDao(),
+        inventoryDao = FakeInventoryDao(),
         mediaRoot = File(folder.root, "media"),
     )
 

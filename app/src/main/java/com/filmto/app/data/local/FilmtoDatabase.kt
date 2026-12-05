@@ -10,6 +10,7 @@ import com.filmto.app.data.local.dao.CameraDeviceDao
 import com.filmto.app.data.local.dao.FilmRollDao
 import com.filmto.app.data.local.dao.FilmStockDao
 import com.filmto.app.data.local.dao.FrameRecordDao
+import com.filmto.app.data.local.dao.InventoryDao
 import com.filmto.app.data.local.dao.PhotoAssetDao
 import com.filmto.app.data.local.dao.PhotoRecordDao
 import com.filmto.app.data.local.entity.AlbumEntity
@@ -65,6 +66,9 @@ abstract class FilmtoDatabase : RoomDatabase() {
     abstract fun filmStockDao(): FilmStockDao
 
     abstract fun filmRollDao(): FilmRollDao
+
+    /** 最简库存（D55）：一个型号一条数量行，变动同时写流水。 */
+    abstract fun inventoryDao(): InventoryDao
 
     /** 帧记录（D40）。建卷时按标称张数一次生成整卷的帧，之后挂照片只挑不建。 */
     abstract fun frameRecordDao(): FrameRecordDao

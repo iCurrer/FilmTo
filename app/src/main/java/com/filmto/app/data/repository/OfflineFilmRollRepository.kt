@@ -6,9 +6,11 @@ import com.filmto.app.data.local.TransactionRunner
 import com.filmto.app.data.local.dao.FilmRollDao
 import com.filmto.app.data.local.dao.FilmStockDao
 import com.filmto.app.data.local.dao.FrameRecordDao
+import com.filmto.app.data.local.dao.InventoryDao
 import com.filmto.app.data.local.entity.FilmRollEntity
 import com.filmto.app.data.local.entity.FilmStockEntity
 import com.filmto.app.data.local.entity.FrameRecordEntity
+import com.filmto.app.data.local.entity.StockMovementEntity
 import com.filmto.app.data.media.absoluteMediaPath
 import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FilmRollSummary
@@ -21,6 +23,7 @@ import com.filmto.app.domain.model.RollAdvanceResult
 import com.filmto.app.domain.model.RollCreation
 import com.filmto.app.domain.model.RollPersistResult
 import com.filmto.app.domain.model.RollStatus
+import com.filmto.app.domain.model.StockChangeReason
 import com.filmto.app.domain.model.filmCoverOf
 import com.filmto.app.domain.model.planRollAdvance
 import com.filmto.app.domain.repository.FilmRollRepository
@@ -54,6 +57,7 @@ class OfflineFilmRollRepository(
     private val filmRollDao: FilmRollDao,
     private val filmStockDao: FilmStockDao,
     private val frameRecordDao: FrameRecordDao,
+    private val inventoryDao: InventoryDao,
     private val mediaRoot: File,
 ) : FilmRollRepository {
 
@@ -246,6 +250,25 @@ class OfflineFilmRollRepository(
                         updatedAt = now,
                     ),
                 )
+
+                // D55：有库存记录就自动扣一，不让用户选择来源，也不阻止旧卷补录。
+                // `consumeOne` 自带 quantity > 0 条件；库存为 0 时返回 0，
+                // 此时不写 CONSUME——没有实际变化的流水会把"已用量"与库存账弄成两套数字。
+                inventoryDao.findBatch(stockId)?.let { batch ->
+                    if (inventoryDao.consumeOne(batch.id, now) == 1) {
+                        inventoryDao.insertMovement(
+                            StockMovementEntity(
+                                filmStockId = stockId,
+                                batchId = batch.id,
+                                changeQty = -1,
+                                reason = StockChangeReason.CONSUME,
+                                linkedRollId = rollId,
+                                createdAt = now,
+                                updatedAt = now,
+                            ),
+                        )
+                    }
+                }
 
                 // 一次生成整卷的帧：之后挂照片只是"挑一条已存在的帧"，
                 // 不存在"判存在 → 建帧"之间被并发插重的窗口（见 FrameRecordDao 注释）
