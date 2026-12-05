@@ -51,6 +51,7 @@ class DockRoutesTest {
             "roll-create",
             "roll-detail",
             "devices",
+            "inventory",
         ).forEach { route ->
             assertTrue("$route 应是二级", DockRoutes.isSecondary(route))
         }

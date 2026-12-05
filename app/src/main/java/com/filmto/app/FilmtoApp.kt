@@ -71,6 +71,9 @@ import com.filmto.app.feature.film.messageRes
 import com.filmto.app.feature.home.HomeEffect
 import com.filmto.app.feature.home.HomeScreen
 import com.filmto.app.feature.home.HomeViewModel
+import com.filmto.app.feature.inventory.InventoryScreen
+import com.filmto.app.feature.inventory.InventoryViewModel
+import com.filmto.app.feature.inventory.messageRes
 import com.filmto.app.feature.more.MoreScreen
 import com.filmto.app.feature.search.PhotoSearchScreen
 import com.filmto.app.feature.search.PhotoSearchViewModel
@@ -231,6 +234,15 @@ fun FilmtoApp() {
             ROUTE_MORE -> stateHolder.SaveableStateProvider(key = ROUTE_MORE) {
                 MoreScreen(
                     onOpenDevices = { route = ROUTE_DEVICES },
+                    onOpenInventory = { route = ROUTE_INVENTORY },
+                    glassBackdrop = hazeState,
+                )
+            }
+
+            ROUTE_INVENTORY -> stateHolder.SaveableStateProvider(key = ROUTE_INVENTORY) {
+                InventoryRoute(
+                    container = container,
+                    onBack = { route = ROUTE_MORE },
                     glassBackdrop = hazeState,
                 )
             }
@@ -696,6 +708,42 @@ private fun DeviceListRoute(
 }
 
 /**
+ * 库存路由（D55/D56）。
+ *
+ * 保存结果走 Snackbar：入库/校正都是一次性反馈，不进状态（旋屏不该重播）。
+ */
+@Composable
+private fun InventoryRoute(
+    container: AppContainer,
+    onBack: () -> Unit,
+    glassBackdrop: HazeState,
+) {
+    val inventoryViewModel: InventoryViewModel = viewModel(
+        factory = InventoryViewModel.factory(container),
+    )
+    val rows by inventoryViewModel.rows.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    LaunchedEffect(inventoryViewModel, resources) {
+        inventoryViewModel.effects.collect { effect ->
+            snackbarHostState.showSnackbar(resources.getString(effect.messageRes()))
+        }
+    }
+
+    InventoryScreen(
+        rows = rows,
+        onBack = onBack,
+        onPurchase = { row, quantity -> inventoryViewModel.purchase(row.option, quantity) },
+        onCorrect = { row, quantity ->
+            row.stockId?.let { id -> inventoryViewModel.correct(id, quantity) }
+        },
+        snackbarHostState = snackbarHostState,
+        glassBackdrop = glassBackdrop,
+    )
+}
+
+/**
  * 设备编辑路由（D51）。
  *
  * `openExisting` 需要完整的一台设备，而路由只带 id。所以这里从列表的同一份流里
@@ -1062,6 +1110,7 @@ private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SEARCH = "search"
 private const val ROUTE_MORE = "more"
 private const val ROUTE_DEVICES = "devices"
+private const val ROUTE_INVENTORY = "inventory"
 private const val ROUTE_DEVICE_EDIT = "device-edit-"
 
 /** 设备编辑页的"新增"哨兵值。用 -1 而不是 0：0 也是合法主键的边界值，容易看错。 */

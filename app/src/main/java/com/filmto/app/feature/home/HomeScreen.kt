@@ -120,12 +120,12 @@ fun HomeScreen(
     glassBackdrop: HazeState,
     canvasInteraction: MutableState<Boolean>,
     snackbarHostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
     assignSheet: AssignSheetUiState = AssignSheetUiState.Hidden,
     rollChoices: List<FilmRollSummary> = emptyList(),
     onPickRoll: (Long) -> Unit = {},
     onDismissAssignSheet: () -> Unit = {},
     onCreateRollForBatch: (List<Long>) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     // 悬浮元素（FAB / Snackbar）都要避开 Dock 与系统导航区。
     // 这个高度只有一处算法（core 的 rememberDockOccupiedHeight），
