@@ -15,6 +15,7 @@ import com.filmto.app.domain.model.RollCreationResult
 import com.filmto.app.domain.model.stockIdentityKey
 import com.filmto.app.domain.repository.CameraRepository
 import com.filmto.app.domain.repository.InventoryRepository
+import com.filmto.app.domain.usecase.AttachPhotosToRollUseCase
 import com.filmto.app.domain.usecase.CreateFilmRollUseCase
 import com.filmto.app.domain.usecase.ObserveFilmStocksUseCase
 import java.time.ZoneId
@@ -59,9 +60,18 @@ class RollCreateViewModel(
     observeStocks: ObserveFilmStocksUseCase,
     private val cameras: CameraRepository,
     private val inventory: InventoryRepository,
+    private val attachPhotosToRoll: AttachPhotosToRollUseCase,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
+
+    /**
+     * 导入后归卷要随建卷落位的那批照片 id（D56）。
+     *
+     * 放在 ViewModel 而不是 `SavedStateHandle`：进程被杀重建时，
+     * 用户面对的是"要不要重新填这张表"，不是"上次那 36 张扫描图还没归卷"。
+     */
+    private var pendingAssignPhotoIds: List<Long> = emptyList()
 
     private val _form = MutableStateFlow(initialForm())
     val form: StateFlow<RollCreateForm> = _form.asStateFlow()
@@ -167,6 +177,17 @@ class RollCreateViewModel(
     /** 离开页面时清空。不清的话下次进来会看到上一卷的残留输入。 */
     fun leave() {
         _form.value = initialForm()
+        pendingAssignPhotoIds = emptyList()
+    }
+
+    /**
+     * 导入后归卷的「新建一卷」路径（D56）：建完自动把这批照片排进新卷。
+     *
+     * 只在建卷**成功后**才落位：校验失败时用户还要回来改表单，
+     * 这批照片必须原封不动地留着，不能被一次失败的提交消耗掉。
+     */
+    fun setPendingAssign(photoIds: List<Long>) {
+        pendingAssignPhotoIds = photoIds
     }
 
     /**
@@ -183,13 +204,24 @@ class RollCreateViewModel(
             _isSubmitting.value = true
             try {
                 when (val result = createRoll(current.toDraft())) {
-                    is RollCreationResult.Created -> _effects.emit(
-                        RollCreateEffect.Created(
-                            rollId = result.rollId,
-                            frameCount = result.frameCount,
-                            reusedStock = result.reusedStock,
-                        ),
-                    )
+                    is RollCreationResult.Created -> {
+                        // 建完顺手归卷（D56）：只在真的带了照片时才走这一步
+                        val assignResult = pendingAssignPhotoIds
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { ids ->
+                                val outcome = attachPhotosToRoll(ids, result.rollId)
+                                pendingAssignPhotoIds = emptyList()
+                                outcome
+                            }
+                        _effects.emit(
+                            RollCreateEffect.Created(
+                                rollId = result.rollId,
+                                frameCount = result.frameCount,
+                                reusedStock = result.reusedStock,
+                                assignResult = assignResult,
+                            ),
+                        )
+                    }
 
                     is RollCreationResult.Invalid ->
                         _effects.emit(RollCreateEffect.Invalid(result.error))
@@ -240,6 +272,7 @@ class RollCreateViewModel(
                     observeStocks = container.observeFilmStocksUseCase,
                     cameras = container.cameraRepository,
                     inventory = container.inventoryRepository,
+                    attachPhotosToRoll = container.attachPhotosToRollUseCase,
                 )
             }
         }

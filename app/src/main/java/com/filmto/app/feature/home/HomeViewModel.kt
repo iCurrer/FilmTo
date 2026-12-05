@@ -8,20 +8,28 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.filmto.app.R
 import com.filmto.app.core.di.AppContainer
+import com.filmto.app.core.ui.component.messageArgs
+import com.filmto.app.core.ui.component.messageRes
+import com.filmto.app.domain.model.BatchAttachResult
+import com.filmto.app.domain.model.FilmRollSummary
 import com.filmto.app.domain.model.LayoutMode
 import com.filmto.app.domain.repository.SettingsRepository
+import com.filmto.app.domain.usecase.AttachPhotosToRollUseCase
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
+import com.filmto.app.domain.usecase.ObserveFilmRollsUseCase
 import com.filmto.app.domain.usecase.ObserveHomeFeedUseCase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -37,6 +45,8 @@ import kotlinx.coroutines.launch
 class HomeViewModel(
     private val observeHomeFeed: ObserveHomeFeedUseCase,
     private val importPhotos: ImportPhotosUseCase,
+    private val observeRolls: ObserveFilmRollsUseCase,
+    private val attachPhotosToRoll: AttachPhotosToRollUseCase,
     private val settings: SettingsRepository,
 ) : ViewModel() {
 
@@ -44,6 +54,21 @@ class HomeViewModel(
 
     private val _uiState = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    /**
+     * 归卷弹层（D56）与帧选择器同一个模式：独立状态流，不跟首页数据走。
+     * 卷列表另走 [rollChoices]：弹层开着时数据刷新不该被弹层状态挡住。
+     */
+    private val _assignSheet = MutableStateFlow<AssignSheetUiState>(AssignSheetUiState.Hidden)
+    val assignSheet: StateFlow<AssignSheetUiState> = _assignSheet.asStateFlow()
+
+    /** 归卷弹层的可选卷。空表是正常状态：新用户一卷都还没建。 */
+    val rollChoices: StateFlow<List<FilmRollSummary>> = observeRolls()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyList(),
+        )
 
     private val _effects = Channel<HomeEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
@@ -100,12 +125,30 @@ class HomeViewModel(
     /**
      * 导入不需要手动刷新界面：数据库写入后，首页的统计与卡片流会自动重新发射。
      * 这里只负责把结果翻译成一句可读的提示。
+     *
+     * 有新照片入库时带「归卷」动作（D56）：冲扫回来的下一步就是把这批图
+     * 归到某一卷，错过这一刻它们就沉进瀑布流里了。重复/失败不算新照片，
+     * 不给动作——没有"这一批"可归。
      */
     private fun handleImport(uris: List<String>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             val result = importPhotos(uris)
-            val effect = if (result.failedCount == 0 && result.duplicateCount == 0) {
+            val effect: HomeEffect = if (result.importedPhotoIds.isNotEmpty()) {
+                HomeEffect.PromptAssign(
+                    messageRes = if (result.failedCount == 0 && result.duplicateCount == 0) {
+                        R.string.home_import_done
+                    } else {
+                        R.string.home_import_result
+                    },
+                    args = if (result.failedCount == 0 && result.duplicateCount == 0) {
+                        listOf(result.importedCount)
+                    } else {
+                        listOf(result.importedCount, result.duplicateCount, result.failedCount)
+                    },
+                    photoIds = result.importedPhotoIds,
+                )
+            } else if (result.failedCount == 0 && result.duplicateCount == 0) {
                 HomeEffect.ShowMessage(
                     messageRes = R.string.home_import_done,
                     args = listOf(result.importedCount),
@@ -120,6 +163,36 @@ class HomeViewModel(
         }
     }
 
+    /** 「归卷」动作被点：把这一批照片带到选择弹层上。 */
+    fun openAssignSheet(photoIds: List<Long>) {
+        if (photoIds.isEmpty()) return
+        _assignSheet.value = AssignSheetUiState.Showing(photoIds)
+    }
+
+    fun dismissAssignSheet() {
+        _assignSheet.value = AssignSheetUiState.Hidden
+    }
+
+    /**
+     * 把弹层上的这批照片归入某一卷。
+     *
+     * 无论结果如何都关弹层：失败的下一步是"重试或换一卷"，
+     * 让弹层留在原地会让人以为没点上。
+     */
+    fun assignToRoll(rollId: Long) {
+        val showing = _assignSheet.value as? AssignSheetUiState.Showing ?: return
+        _assignSheet.value = AssignSheetUiState.Hidden
+        viewModelScope.launch {
+            _effects.send(assignMessage(attachPhotosToRoll(showing.photoIds, rollId)))
+        }
+    }
+
+    private fun assignMessage(result: BatchAttachResult): HomeEffect =
+        HomeEffect.ShowMessage(
+            messageRes = result.messageRes(),
+            args = result.messageArgs(),
+        )
+
     private fun notifyPending() {
         _effects.trySend(HomeEffect.ShowMessage(R.string.common_feature_pending))
     }
@@ -127,11 +200,16 @@ class HomeViewModel(
     companion object {
         private const val TAG = "HomeViewModel"
 
+        /** 停止订阅后保持流活跃的毫秒数：旋屏/短暂切走时不必重查。 */
+        private const val STOP_TIMEOUT_MILLIS = 5_000L
+
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 HomeViewModel(
                     observeHomeFeed = container.observeHomeFeedUseCase,
                     importPhotos = container.importPhotosUseCase,
+                    observeRolls = container.observeFilmRollsUseCase,
+                    attachPhotosToRoll = container.attachPhotosToRollUseCase,
                     settings = container.settingsRepository,
                 )
             }

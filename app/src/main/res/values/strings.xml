@@ -30,6 +30,19 @@
     <string name="home_error_action">重试</string>
     <string name="home_import">导入照片</string>
     <string name="home_import_done">已导入 %1$d 张照片</string>
+    <string name="home_import_assign_action">归卷</string>
+    <string name="assign_sheet_title">归到哪一卷？</string>
+    <string name="assign_sheet_description">按扫描顺序填进空帧，从第 1 格开始</string>
+    <string name="assign_sheet_empty">还没有胶卷</string>
+    <string name="assign_sheet_new_roll">新建一卷</string>
+    <string name="assign_sheet_roll_meta">已挂 %1$d / %2$d 张</string>
+    <string name="assign_sheet_photo_count">这批共 %1$d 张照片</string>
+    <string name="assign_result_full">已归入 %1$d 张到第 %2$d–%3$d 帧</string>
+    <string name="assign_result_partial">已归入 %1$d 张到第 %2$d–%3$d 帧，还有 %4$d 张这卷装不下</string>
+    <string name="assign_result_no_frames">这卷没有空帧了，换一卷试试</string>
+    <string name="assign_result_occupied">帧位刚被占用，什么都没改，再试一次</string>
+    <string name="assign_result_missing">这批照片已经不在了</string>
+    <string name="assign_result_failed">归卷失败，请再试一次</string>
     <string name="home_import_result">已导入 %1$d 张 · 重复 %2$d 张 · 失败 %3$d 张</string>
 
     <!-- 底部导航 -->

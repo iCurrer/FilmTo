@@ -122,6 +122,8 @@ class OfflinePhotoRepository(
         var importedCount = 0
         var duplicateCount = 0
         var failedCount = 0
+        // 入库的记录 id 按导入顺序（D56）：导入后归卷的「这一批」就是它
+        val importedPhotoIds = ArrayList<Long>(uris.size)
 
         for (uri in uris) {
             var staged: StagedPhoto? = null
@@ -160,7 +162,7 @@ class OfflinePhotoRepository(
                             updatedAt = now,
                         ),
                     )
-                    photoRecordDao.insert(
+                    val recordId = photoRecordDao.insert(
                         PhotoRecordEntity(
                             assetId = assetId,
                             // 独立导入的照片没有帧关联，标记为主版本才能在瀑布流里展示
@@ -169,6 +171,7 @@ class OfflinePhotoRepository(
                             updatedAt = now,
                         ),
                     )
+                    importedPhotoIds += recordId
                 }
                 importedCount++
             } catch (cancelled: CancellationException) {
@@ -187,6 +190,7 @@ class OfflinePhotoRepository(
             importedCount = importedCount,
             duplicateCount = duplicateCount,
             failedCount = failedCount,
+            importedPhotoIds = importedPhotoIds,
         )
     }
 

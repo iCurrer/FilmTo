@@ -2,6 +2,7 @@ package com.filmto.app.feature.film
 
 import androidx.annotation.StringRes
 import com.filmto.app.R
+import com.filmto.app.domain.model.BatchAttachResult
 import com.filmto.app.domain.model.FilmRollDraft
 import com.filmto.app.domain.model.FilmStockOption
 import com.filmto.app.domain.model.FilmType
@@ -119,6 +120,14 @@ sealed interface RollCreateEffect {
         val rollId: Long,
         val frameCount: Int,
         val reusedStock: Boolean,
+        /**
+         * 导入后归卷的那批照片（D56）在建卷后的自动落位结果。
+         *
+         * null 表示这次建卷没带照片（普通建卷）。非 null 时路由层把结果
+         * 翻成一句提示带到详情页——归卷成功也要说，"建完直接进详情、
+         * 一格一格数对不对"不算反馈。
+         */
+        val assignResult: BatchAttachResult? = null,
     ) : RollCreateEffect
 
     /** 校验未通过，什么都没写。 */
