@@ -97,6 +97,7 @@
 - 首页视觉以 `DESIGN_BASELINE §5 / §10` 为准；`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**（图上标题「胶片档案」已作废，卡片出界已作废）。
 - 新增页面的接入方式：feature 四件套 → 用例进 `AppContainer` → 在 `FilmtoApp.kt` 挂载。禁止在页面内部自行导航。
 - **卡片叠层（D48）**：首页卡片只画「日期 · 地点」一行，胶卷型号与帧号**不再上图**但仍进 `contentDescription`。不要因为「看不见」就把它们从读屏里删掉；也不要再把文字加回照片上——那是主人真机确认过的观感问题。`FrameBadge` 组件已删除，`MediaInk` / `MediaBadgeScrim` 两个 token 保留但当前无使用。
+- **Dock 不用阴影（D52·4）**：大胶囊与小胶囊都**不画任何 `shadow` / 内阴影**。边界靠 `DockHaloBackdrop`（贴合圆角矩形四段边的渐变，外扩 8dp、8% 黑）。光晕**不能**用 `radialGradient`——圆渐变在同一条边上衰减不一致、椭圆化又因圆角半径超过半高而完全不可见（都实测过）。改 Dock 绘制后跑 `DockRenderTest`。
 - **Dock 绘制（D52 补）**：Dock 外层必须有 `clip(shape)`——`background(shape)` 只剪背景、**不剪子节点**，曾经因此让内阴影层在胶囊外露出黑直角。内阴影层用 `drawBehind` 只画两条窄带，**不依赖外层裁剪**。三个一级页面（home / film / more）都必须注册 `hazeSource`，漏一个那个页面的小胶囊就会采到空 state、Dock 看起来变形。改 Dock 绘制后跑 `DockRenderTest`（Robolectric 位图断言），不要只靠肉眼。
 - **Dock（D52）**：大胶囊是**雾面**（白→`#F7F7F7` 渐变 + 上下内阴影 + 16dp 外投影），**不采样背景、不加任何 `border`**；小胶囊仍是 `GlassStyle.clear`。Dock 显示与否由 `DockRoutes.isSecondary()` 判定，**不要改回 shell 里的一串 `||`**——`roll-detail-<id>` 就是那样漏掉的，表现为「详情页多出一条 Dock」。「阴阳」指三笔：顶部白高光（阳）、上下 12/18dp 内阴影（阴·内，不是边框）、16dp 外投影（阴·外），删任一笔都会退回「贴了一张纸」。
 - **设备（D51）**：`DeviceLibraryRepository` **没有 delete**，并且有一条用例（`仓储没有提供删除方法`）守着接口形状。移除设备只能走归档；`updateProfile` 不写 `archivedAt`（写了会让编辑把归档设备复活）。设备卡片与编辑页的视觉**照抄**胶卷库 §13.1，不要"另设计一套像的"。
