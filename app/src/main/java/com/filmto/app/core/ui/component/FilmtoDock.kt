@@ -43,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,7 +61,6 @@ import com.filmto.app.R
 import com.filmto.app.core.ui.glass.rememberSelectionGlassStyle
 import com.filmto.app.core.ui.navigation.AppTab
 import com.filmto.app.core.ui.theme.DockFrostBase
-import com.filmto.app.core.ui.theme.DockHalo
 import com.filmto.app.core.ui.theme.DockFrostHighlight
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -318,39 +316,27 @@ fun FilmtoDock(
         shape = shape,
     )
 
-    // 外圈光晕（阴阳的"阴"）：一个比 Dock 大 2×HaloSpread 的 Box，
-    // 用"中心透明 → 边缘 8% 黑"的径向渐变，让 Dock 四周有一圈极淡的暗。
-    //
-    // 这是"和白色背景融为一体"的正解：Dock 底色已经被对比度卡死在 #F0F0F0
-    // （再深未选中文字就掉到 4.5:1 以下），剩下的分离只能靠**外圈**做，
-    // 而不是继续压暗本体、也不是加描边。
-    //
-    // 画在 Dock 的 `shadow` 之前、同一个 Box 里：它在布局上不占位（
-    // `matchParentSize` 之外用负 padding 会改变测量），所以这里用
-    // `Modifier.offset` + 固定尺寸在 draw 阶段外扩——见 `DockHaloBackdrop`。
-    // **不能**把 `modifier`（含 fillMaxWidth）交给这个外层 Box：
-    // 那样它的高度会被内容撑开，而 `DockHaloBackdrop` 的 `fillMaxSize` 就铺满了
-    // 一整块矩形——实测表现是"Dock 上方 24dp 全是 237 的灰"（页面本该是 250）。
-    // 光晕层必须和 Dock 本体**同尺寸**，靠 `NegativeOffset` 画到边界外面。
     Box(modifier = modifier.wrapContentHeight()) {
-        DockHaloBackdrop()
-
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(DockHeight)
-            // 不画任何投影（D52·4）：主人要「不要阴影了」。
+            // 不画投影、不画光晕、不画边框（D52·5）。
             //
-            // 投影有过两次表现：16dp 压在纯白上是"下沿一圈灰"、压在白胶囊上更像脏。
-            // 雾面 Dock 与页面的分离已经由**本体色阶（#F0F0F0 vs #FAFAFA）+ 外圈光晕**
-            // 完成了，投影只是第三种重复手段，而它是唯一会显得脏的那种
+            // 到这里为止，为了"让 Dock 浮起来"试过五种手段：16dp 外投影、14dp 底边内阴影、
+            // 小胶囊 3dp 投影、外圈光晕（圆渐变 / 椭圆 / 四段贴合 / 模糊描边四版）。
+            //
+            // 它们的结局是同一个：**要么明显到被看成"圆形阴影""灰方块"，要么弱到看不见。**
+            // 中间没有稳定解——因为在这个亮度区间（页面 #FAFAFA）里，
+            // 任何"再暗一点"的手段都会先被读成"脏"，而不是"浮"。
+            //
+            // 所以最终只留**本体色阶**这一件事：`#F0F0F0` 对页面 `#FAFAFA` 是 1.092:1。
+            // 它在任何背景、任何 API 版本上都一模一样，不依赖裁剪、模糊、MODE，
+            // 也就不会再有第五次返工。
             .then(dockSurface)
-            // 必须裁剪：`DockInnerShadowOverlay` 是**子节点**，会铺满整个矩形测量区。
-            // 不裁剪它就会在胶囊外面露出四个黑色直角——D52 第一版的实际症状
-            // （主人报「有黑色矩形」）。
-            //
-            // 只靠 `background(shape)` 不够：那只把**背景**剪成圆角，子节点照旧铺满矩形。
-            // 放在整条修饰链的这里，对内容（内阴影、图标、文字、手势层）全部生效
+            // 裁剪仍然保留：`background(shape)` 只剪背景、**不剪子节点**，
+            // 而子节点（图标、文字、手势层）都铺满矩形测量区。
+            // 一旦漏掉，胶囊外面就会露出四个直角（D52 第一版的黑矩形缺陷）。
             .clip(shape)
             .selectableGroup(),
         contentAlignment = Alignment.CenterStart,
@@ -503,122 +489,6 @@ fun FilmtoDock(
         }
     }
 }
-
-/**
- * 外圈光晕（D52·2 引入，D52·4 修正形状）。
- *
- * ## 它在解决什么
- *
- * 主人报「大胶囊总是和白色背景融为一体」。Dock 底色被对比度卡在 `#F0F0F0`——
- * 再深一档，未选中文字（`#6E6E6E`，12sp）就掉到 4.5:1 以下，那是拿可读性换轮廓。
- * 所以分离只能做在 **Dock 外面**：一圈从边缘向外衰减到透明的极淡暗。
- *
- * ## 第一版为什么"下部很脏"（D52·4）
- *
- * 第一版用的是 `Brush.radialGradient` 画在一个**外扩后的矩形**上。问题在于
- * `radialGradient` 是**圆形**的：矩形宽 328dp、高 84dp，圆的白圈半径由对角线决定，
- * 于是在左右两端它偏内、在上下两端它偏外——**同一条边上的衰减速度并不一致**。
- * 更糟的是圆心到上下边只隔 42dp，那一段渐变被压得极陡，而左右两端拉得极缓，
- * 结果就是"左右看不见、上下半段突然一道灰"，叠加在底边上就是主人看到的"下部很脏"。
- *
- * 第二版的形状：**椭圆渐变**，半轴正好等于"外扩后的胶囊"半宽与半高。
- * 这样四条边的衰减速度天然一致，而圆角由 `drawRoundRect` 的 `cornerRadius` 保证。
- *
- * ## 为什么不是 `shadow`
- *
- * `Modifier.shadow` 有方向（往下）、边缘硬——它给的是"投影"。
- * **D52·4 起 Dock 不再有任何 `shadow`**：主人明确「不要阴影了」。
- * 雾面本体与页面的分离由"色阶 + 这圈光晕"两件事完成，投影是第三种重复手段，
- * 而它恰好是唯一会显得脏的那种。
- *
- * ## 为什么不是 `border`
- *
- * 主人明确要求不加边框。`border` 是一条**等宽实线**；本层是**宽度 10dp 的渐变**，
- * 靠向外衰减让人感觉到边界，看不到任何一条线。
- */
-@Composable
-private fun DockHaloBackdrop() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(DockHeight)
-            .drawBehind {
-                // ## 为什么是"画四道边"而不是任何一种渐变刷子
-                //
-                // 试过两版都错，记在这里免得再走一遍：
-                //
-                // 1. **圆渐变 + 整块外扩矩形**：矩形 328×80dp，圆半径由对角线定，
-                //    左右两端偏内、上下偏外——同一条边的衰减速度不一致，表现是
-                //    "左右看不见、上下突然一道灰"（D52·4 报的「下部很脏」）。
-                // 2. **椭圆化**：`drawRoundRect` 的圆角半径已是 `高/2 + spread`，
-                //    超过外扩矩形半高，整块变成一个扁椭圆，底边中点就是最外侧，
-                //    渐变到那里已到终点——实测下边界 240 → 250 直接跳，**光晕完全不可见**。
-                //
-                // 胶囊的形状是"圆角矩形"，任何以中心为基准的渐变都对不上它的边。
-                // 所以这里直接画**四段贴合边的渐变**：上、下两条水平线性渐变，
-                // 左右两个半环。spread 只有 8dp，四段接缝落在圆角里，肉眼无从分辨。
-
-                val halo = DockHalo
-                val r = size.height / 2f
-
-                // 上边：从 y=0 处 DockHalo 向外逐渐透明（画在 Dock 外侧）
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(0f to halo, 1f to Color.Transparent),
-                        startY = -size.height,
-                        endY = 0f,
-                    ),
-                    topLeft = Offset(r, -size.height),
-                    size = Size((size.width - r * 2).coerceAtLeast(0f), size.height),
-                )
-
-                // 下边
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(0f to halo, 1f to Color.Transparent),
-                        startY = size.height,
-                        endY = size.height * 2,
-                    ),
-                    topLeft = Offset(r, size.height),
-                    size = Size((size.width - r * 2).coerceAtLeast(0f), size.height),
-                )
-
-                // 左右两个半环：用一系列同心的细描弧近似（每段 1dp 宽、透明度递减）。
-                // 没有"环形渐变刷子"可用，而 `radialGradient` 的圆形虽然对得上半圆，
-                // 但它的范围必须覆盖整个外扩区——那就回到第一版的错误。逐环描边
-                // 反而最精确，且只有 8 段，开销可忽略。
-                val steps = 8
-                for (i in 0 until steps) {
-                    val t = i.toFloat() / steps
-                    val alpha = (1f - t) * (1f - t) // 平方衰减：靠内浓、靠外迅速消失
-                    val width = size.height / steps
-                    val inset = -t * width
-
-                    drawCircle(
-                        color = halo.copy(alpha = halo.alpha * alpha),
-                        radius = r + width / 2f + inset,
-                        center = Offset(r, r),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = width),
-                    )
-                    drawCircle(
-                        color = halo.copy(alpha = halo.alpha * alpha),
-                        radius = r + width / 2f + inset,
-                        center = Offset(size.width - r, r),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = width),
-                    )
-                }
-            },
-    )
-}
-
-/**
- * 外圈光晕的外扩距离。
- *
- * 8dp（D52·4 从 10dp 收到 8dp）：既然投影已经去掉，光晕就从"配合投影的辅助"
- * 变成"唯一的边界手段"，而它的可见暗带只在外圈 22%，8dp 上约 1.8dp——
- * 再宽就会被读成影子而不是边界。
- */
-private val DockHaloSpread = 8.dp
 
 /**
  * 一个入口。

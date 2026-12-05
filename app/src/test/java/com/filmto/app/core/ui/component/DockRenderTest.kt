@@ -193,6 +193,66 @@ class DockRenderTest {
     }
 
     @Test
+    fun `胶囊两端没有环形暗带`() {
+        // 主人截图里左右两端各有一圈「圆形阴影」（实测 luma 194，页面 250）。
+        // 根因是逐环 drawCircle 的 alpha 叠加 + inset 方向反了，浓度梯度颠倒。
+        //
+        // 判据：沿胶囊垂直中心，在**胶囊外侧**那一段（页面区域）取最暗点，
+        // 不得比页面底色暗超过 4。1.092:1 的本体色阶只在胶囊内，
+        // 外侧应该干净得像页面本身
+        renderDock()
+
+        val centerY = dockTop() + dpToPx(DockHeight.value) / 2
+        val pageLuma = luma(pageColor.toArgb())
+        val leftEdge = dpToPx(horizontalPaddingDp)
+
+        // 左端外侧：从屏幕左边到胶囊左边界
+        val leftDarkest = (0 until leftEdge).minOf { x -> luma(bitmap.getPixel(x, centerY)) }
+        val rightEdge = bitmap.width - leftEdge
+        val rightDarkest = (rightEdge until bitmap.width).minOf { x -> luma(bitmap.getPixel(x, centerY)) }
+
+        assertTrue(
+            "胶囊左侧最暗 luma=$leftDarkest（页面 $pageLuma）：两端有环形暗带",
+            pageLuma - leftDarkest <= 4,
+        )
+        assertTrue(
+            "胶囊右侧最暗 luma=$rightDarkest（页面 $pageLuma）：两端有环形暗带",
+            pageLuma - rightDarkest <= 4,
+        )
+    }
+
+    @Test
+    fun `胶囊上方没有矩形色块`() {
+        // 主人截图里 Dock 正上方有一块矩形阴影。根因是光晕层尺寸被外层 Box 撑开，
+        // 一整块矩形都被涂了色（实测上方 24dp 全是 luma 237）。
+        //
+        // 判据：Dock 上沿**上方** 40dp 的整条带（不只是中轴线）都必须与页面底色一致。
+        // 只查中轴线会漏掉"只在两侧出现"的情况
+        renderDock()
+
+        val pageLuma = luma(pageColor.toArgb())
+        val top = dockTop()
+        val from = (top - dpToPx(40f)).coerceAtLeast(0)
+
+        var darkest = 255
+        var darkestAt = 0 to 0
+        for (y in from until top) {
+            for (x in 0 until bitmap.width step 4) {
+                val l = luma(bitmap.getPixel(x, y))
+                if (l < darkest) {
+                    darkest = l
+                    darkestAt = x to y
+                }
+            }
+        }
+
+        assertTrue(
+            "Dock 上方 40dp 内最暗 luma=$darkest 在 $darkestAt（页面 $pageLuma）：有矩形色块",
+            pageLuma - darkest <= 4,
+        )
+    }
+
+    @Test
     fun `整张图没有成片的深色块`() {
         renderDock()
 
