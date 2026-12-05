@@ -8,7 +8,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white)
 ![Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
 ![minSdk](https://img.shields.io/badge/minSdk-26-blue)
-![Unit Tests](https://img.shields.io/badge/unit%20tests-123%20passing-success)
+![Unit Tests](https://img.shields.io/badge/unit%20tests-358%20passing-success)
 ![Lint](https://img.shields.io/badge/lint-0%20error-success)
 ![Stage](https://img.shields.io/badge/stage-M1%20done%20%C2%B7%20M2%20in%20progress-orange)
 
@@ -45,12 +45,16 @@
 | --- | --- |
 | **照片导入** | Photo Picker 多选，单次上限 30 张；流式复制同时算 SHA-256 去重；原始文件不动；720px 缩略图含 EXIF 方向校正 |
 | **照片墙（双模式）** | 普通模式＝两列瀑布流，每张只出现一次；无界模式＝四向无限画布，8 列 × 16 单元循环、两轴惯性、冷启动随机分布、位置跨页面保留 |
-| **照片详情** | 六表 LEFT JOIN 一次取全，拍摄 / 胶卷 / 文件分组；空字段与空分组整组省略，不出现 `--` 占位 |
+| **照片详情** | 六表 LEFT JOIN 一次取全，拍摄 / 胶卷 / 文件分组；空字段与空分组整组省略，不出现 `--` 占位；底部同卷帧条，点按或左右滑翻同一卷（D61） |
 | **档案编辑** | 7 个字段：标题 / 备注 / 拍摄日期 / 冲洗日期 / 拍摄地点 / 所属胶卷 / 帧号；脏值离开前确认 |
 | **删除档案** | 两段确认；**默认保留原始图片副本**，显式勾选才删；同帧主版本删除后自动补位 |
-| **胶卷列表** | 状态筛选条（全部 / 拍摄中 / 已冲洗）+ 封面卡片 |
-| **新建胶卷** | 选型号驱动：型号选择器（预置 10 款 + 自定义）/ 相机选择 / 张数步进器 / 整卷帧记录一次生成 |
-| **胶卷详情** | 3 列帧网格，头部跨列，整页只滚一次 |
+| **胶卷列表** | 四桶状态筛选（全部 / 拍摄中 / 冲洗中 / 已冲洗）+ 封面卡片 |
+| **新建胶卷** | 选型号驱动：型号选择器（预置 12 款 + 自定义）/ 相机选择 / 张数步进器 / 整卷帧记录一次生成 |
+| **胶卷详情** | 3 列帧网格，头部跨列，整页只滚一次；空帧可挂照片、有图帧可进详情；支持五态状态流转（送洗 / 取回） |
+| **搜索** | 关键词搜索；空关键词不发查询，多词在内存收紧（D49） |
+| **设备库** | 设备列表与编辑；只能归档、不能物理删除（D51） |
+| **更多 / 库存** | 设备、库存入口；最简库存与导入后批量归卷（D55/D56/D57） |
+| **影集入口** | 一级 tab 与空态页，尚未接数据（D60） |
 | **设置** | 布局模式切换（普通 / 无界），DataStore 持久化 |
 | **视觉系统** | 浅色极简；Haze 双层玻璃 Dock（可拖动选中胶囊）；顶栏渐变玻璃浮层 |
 
@@ -59,12 +63,10 @@
 | 优先级 | 模块 | 卡点 / 说明 |
 | --- | --- | --- |
 | P1 | 记帧与曝光参数 | 帧记录已生成，尚不能写入光圈 / 快门 / 补偿 |
-| P1 | 胶卷状态流转 | `未开始 → 拍摄中 → 已拍完 → 待冲洗 → 已取回` 五态，当前无写链路能产出「冲洗中」 |
 | P1 | 导入进度与取消 | 做完才放开 30 张上限 |
-| P2 | 相机设备库 | `camera_devices` 仍为空表；设备被引用后只能归档，禁止物理删除 |
-| P2 | 型号库与库存 | 型号资料与库存批次分离；扣减与建卷必须同一事务 |
-| P2 | 影集 | 多归属、手动排序、删影集不删照片 |
-| P2 | 更多页 | 低频入口（设备 / 库存 / 影集 / 备份）的容器 |
+| P2 | 影集 | 一级入口与空态已就位，建 / 读 / 改与多归属排序未做（D60） |
+| P2 | 库存扣减规则 | 最简库存与流水已有；批次扣减策略仍按 D14 待定 |
+| P2 | 相机与照片的关联入口 | `photo_records.cameraId` 有列，档案编辑页尚未开放 |
 | P2 | 批量删除 | 当前只能逐张删 |
 | P3 | 作品集导出 | PDF / JPG，2–3 套模板，后台任务带进度与重试 |
 | P3 | 负片编辑工作台 | 非破坏编辑：负片反相、去色罩、调色、裁切、版本保存 |
@@ -93,7 +95,7 @@
 
 ```
 ┌──────────────────────────────────────────────┐
-│ feature/   home · detail · edit · film · settings │  Compose + ViewModel
+│ feature/   home · detail · edit · film · search · more · device · album │  Compose + ViewModel
 │            core/ui · navigation                   │  UiState / Event / Effect
 └───────────────────────┬──────────────────────┘
                         │ 只调 UseCase，不碰 DAO
@@ -119,7 +121,7 @@ Filmto/
 │       │   └── ui/{component,film,glass,layout,navigation,theme}
 │       ├── data/{local,media,repository}
 │       ├── domain/{model,repository,usecase}
-│       └── feature/{home,detail,edit,film,settings}
+│       └── feature/{home,detail,edit,film,search,more,device,album,settings}
 ├── docs/                             # 需求 / 数据模型 / 决策 / 视觉基线
 │   ├── screenshots/                  # 真机截图
 │   └── reference/                    # 原始策划书与设计稿原件（不是规格）
@@ -139,7 +141,7 @@ Filmto/
 # Release（R8 混淆 + 资源压缩，当前使用 debug 签名）
 ./gradlew assembleRelease
 
-# 静态检查 + 单元测试（123 条）
+# 静态检查 + 单元测试（358 条）
 ./gradlew lintDebug testDebugUnitTest
 ```
 
@@ -155,8 +157,8 @@ export JAVA_HOME="D:\software\Android\Android Studio\jbr"
 
 | 项 | 现状 |
 | --- | --- |
-| 单元测试 | 123 条纯 JVM 测试（几何计算、表单校验、筛选桶、日期时区） |
-| Lint | 0 error / 7 warning（均为依赖版本提示类） |
+| 单元测试 | 358 条（纯 JVM 为主，D52 起含 Robolectric 绘制回归） |
+| Lint | 0 error（warning 为依赖版本与未用资源提示） |
 | 数据库 | `version = 2`，`Migration(1, 2)` 手写；`fallbackToDestructiveMigration()` 永久禁用 |
 | 验证口径 | 编译 + 单测 + lint 全绿为基线；**视觉与帧率以真机为准**，未实测的一律标注「真机未验证」 |
 
@@ -166,7 +168,7 @@ export JAVA_HOME="D:\software\Android\Android Studio\jbr"
 | --- | --- | --- |
 | [docs/PRD.md](docs/PRD.md) | 需求基线：范围边界、信息架构、8 个功能模块的验收判据、MVP 边界 | 动手写任何业务代码前 |
 | [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | 实体关系、字段定义、索引约束、状态机、迁移约定 | 写 Room 实体 / DAO 前 |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | 43 条决策登记（已定 / 待确认 / 已否决）与修订链 | 每阶段开工前 |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | 决策登记与修订链（已定 / 待确认 / 已否决） | 每阶段开工前 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层职责、依赖方向、数据流、DI、测试分层 | 新增任何功能前 |
 | [docs/DESIGN_BASELINE.md](docs/DESIGN_BASELINE.md) | 配色、排版、间距、首页结构、卡片规格、对比度实测 | 改界面时 |
 | [docs/CODING_STYLE.md](docs/CODING_STYLE.md) | Kotlin / Compose / 命名 / 注释规范 | 提交代码前 |
