@@ -357,6 +357,14 @@ class PhotoImportIntegrityTest {
             isPrimary: Boolean,
             updatedAt: Long,
         ): Int = unsupported()
+
+        override suspend fun attachToFrameByNo(
+            photoId: Long,
+            filmRollId: Long,
+            frameId: Long,
+            frameNo: Int,
+            updatedAt: Long,
+        ): Int = unsupported()
     }
 
     private class StubAlbumDao : AlbumDao {

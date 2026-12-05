@@ -30,6 +30,19 @@
     <string name="home_error_action">重试</string>
     <string name="home_import">导入照片</string>
     <string name="home_import_done">已导入 %1$d 张照片</string>
+    <string name="home_import_assign_action">归卷</string>
+    <string name="assign_sheet_title">归到哪一卷？</string>
+    <string name="assign_sheet_description">按扫描顺序填进空帧，从第 1 格开始</string>
+    <string name="assign_sheet_empty">还没有胶卷</string>
+    <string name="assign_sheet_new_roll">新建一卷</string>
+    <string name="assign_sheet_roll_meta">已挂 %1$d / %2$d 张</string>
+    <string name="assign_sheet_photo_count">这批共 %1$d 张照片</string>
+    <string name="assign_result_full">已归入 %1$d 张到第 %2$d–%3$d 帧</string>
+    <string name="assign_result_partial">已归入 %1$d 张到第 %2$d–%3$d 帧，还有 %4$d 张这卷装不下</string>
+    <string name="assign_result_no_frames">这卷没有空帧了，换一卷试试</string>
+    <string name="assign_result_occupied">帧位刚被占用，什么都没改，再试一次</string>
+    <string name="assign_result_missing">这批照片已经不在了</string>
+    <string name="assign_result_failed">归卷失败，请再试一次</string>
     <string name="home_import_result">已导入 %1$d 张 · 重复 %2$d 张 · 失败 %3$d 张</string>
 
     <!-- 底部导航 -->
@@ -335,6 +348,25 @@
     <string name="more_section_library">资料库</string>
     <string name="more_devices">相机与镜头</string>
     <string name="more_devices_desc">记录机身与镜头，建胶卷时可直接选</string>
+    <string name="more_inventory">胶卷库存</string>
+    <string name="more_inventory_desc">记下手头还剩几卷，建胶卷时自动扣</string>
+    <string name="inventory_empty_title">还没有登记的胶卷</string>
+    <string name="inventory_empty_desc">买了胶卷就记一笔，建卷时自动扣</string>
+    <string name="inventory_unregistered">未登记</string>
+    <string name="inventory_used">已用 %1$d 卷</string>
+    <string name="inventory_low">该补货了</string>
+    <string name="inventory_dialog_quantity_hint">数量（卷）</string>
+    <string name="inventory_dialog_purchase">入库</string>
+    <string name="inventory_dialog_correct">校正剩余</string>
+    <string name="inventory_saved">已保存</string>
+    <string name="inventory_invalid">数量要在 0–9999 之间</string>
+    <string name="inventory_save_failed">保存失败，请再试一次</string>
+
+    <!-- 库存（D55） -->
+    <!-- 型号选择器与库存页共用：只显示已登记库存的型号，未登记整行不画 -->
+    <string name="inventory_remaining">剩 %1$d 卷</string>
+    <string name="inventory_remaining_low">剩 %1$d 卷 · 该补了</string>
+    <string name="inventory_remaining_empty">已用完</string>
 
     <string name="device_title">相机</string>
     <string name="device_action_create">新建设备</string>

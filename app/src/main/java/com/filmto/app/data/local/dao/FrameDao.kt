@@ -87,6 +87,23 @@ interface FrameRecordDao {
     suspend fun countByRoll(rollId: Long): Int
 
     /**
+     * 本卷还没挂照片的帧号（升序，D56）。
+     *
+     * 批量归卷要"从第 1 帧起找连续空位"，这个查询只负责列出空位，
+     * 具体停在哪一格由纯函数 `planFrameAssignment` 决定——分界规则要能被单测钉住，
+     * 写进 SQL 就只能靠真机看结果。
+     */
+    @Query(
+        """
+        SELECT f.frameNo FROM frame_records f
+        WHERE f.filmRollId = :rollId
+          AND NOT EXISTS (SELECT 1 FROM photo_records p WHERE p.frameId = f.id)
+        ORDER BY f.frameNo ASC
+        """,
+    )
+    suspend fun findEmptyFrameNos(rollId: Long): List<Int>
+
+    /**
      * 详情页的帧网格（D42）：每格的帧号 + 主版本缩略图。
      *
      * 缩略图用**相关子查询**而不是两个 LEFT JOIN：一帧可以挂多张扫描版本

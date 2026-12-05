@@ -95,6 +95,7 @@ class RollAdvanceIntegrityTest {
         filmRollDao = dao,
         filmStockDao = StubStockDao(),
         frameRecordDao = StubFrameDao(),
+        inventoryDao = FakeInventoryDao(),
         mediaRoot = File(folder.root, "media"),
     )
 
@@ -349,6 +350,8 @@ class RollAdvanceIntegrityTest {
             unsupported()
 
         override suspend fun countByRoll(rollId: Long): Int = unsupported()
+
+        override suspend fun findEmptyFrameNos(rollId: Long): List<Int> = unsupported()
 
         override fun observeCells(rollId: Long): Flow<List<FrameCellRow>> = flowOf(emptyList())
     }

@@ -1,11 +1,13 @@
 package com.filmto.app.domain.usecase
 
+import com.filmto.app.domain.model.BatchAttachResult
 import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FilmRollSummary
 import com.filmto.app.domain.model.FilmStockOption
 import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.domain.model.FrameOption
+import com.filmto.app.domain.model.FrameSlot
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoChoice
@@ -128,6 +130,12 @@ class AttachPhotoToFrameUseCaseTest {
             attachedFrameNo = frameNo
             return attachResult ?: FrameAttachResult.Attached(frameNo)
         }
+
+        override suspend fun attachBatchToFrames(
+            rollId: Long,
+            slots: List<FrameSlot>,
+            photoIds: List<Long>,
+        ): BatchAttachResult = throw UnsupportedOperationException("本用例不涉及批量挂帧")
     }
 
     /**
@@ -157,6 +165,9 @@ class AttachPhotoToFrameUseCaseTest {
             } else {
                 null
             }
+
+        override suspend fun findEmptyFrameNos(rollId: Long): List<Int> =
+            throw UnsupportedOperationException("本用例不涉及批量归卷")
 
         /** 状态流转（D47）不在这几个用例的范围内；被调到就说明测试假设变了。 */
         override suspend fun advanceStatus(rollId: Long, date: Long?): RollAdvanceResult =

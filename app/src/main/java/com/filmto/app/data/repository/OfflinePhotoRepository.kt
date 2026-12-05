@@ -13,8 +13,10 @@ import com.filmto.app.data.media.CommittedPhoto
 import com.filmto.app.data.media.PhotoStager
 import com.filmto.app.data.media.StagedPhoto
 import com.filmto.app.data.media.absoluteMediaPath
+import com.filmto.app.domain.model.BatchAttachResult
 import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.FrameAttachResult
+import com.filmto.app.domain.model.FrameSlot
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoChoice
@@ -120,6 +122,8 @@ class OfflinePhotoRepository(
         var importedCount = 0
         var duplicateCount = 0
         var failedCount = 0
+        // 入库的记录 id 按导入顺序（D56）：导入后归卷的「这一批」就是它
+        val importedPhotoIds = ArrayList<Long>(uris.size)
 
         for (uri in uris) {
             var staged: StagedPhoto? = null
@@ -158,7 +162,7 @@ class OfflinePhotoRepository(
                             updatedAt = now,
                         ),
                     )
-                    photoRecordDao.insert(
+                    val recordId = photoRecordDao.insert(
                         PhotoRecordEntity(
                             assetId = assetId,
                             // 独立导入的照片没有帧关联，标记为主版本才能在瀑布流里展示
@@ -167,6 +171,7 @@ class OfflinePhotoRepository(
                             updatedAt = now,
                         ),
                     )
+                    importedPhotoIds += recordId
                 }
                 importedCount++
             } catch (cancelled: CancellationException) {
@@ -185,6 +190,7 @@ class OfflinePhotoRepository(
             importedCount = importedCount,
             duplicateCount = duplicateCount,
             failedCount = failedCount,
+            importedPhotoIds = importedPhotoIds,
         )
     }
 
@@ -292,6 +298,71 @@ class OfflinePhotoRepository(
         } catch (error: Exception) {
             Log.e(TAG, "挂帧失败：photo=$photoId frame=$frameId", error)
             FrameAttachResult.Failed
+        }
+    }
+
+    /**
+     * 批量挂帧（D56）：整批一个事务，冲突即整批回退。
+     *
+     * ## 为什么判空要在这里再做一遍
+     *
+     * 落点是调用方按「此刻的空位」规划的，规划到写入之间有一段窗口：
+     * 用户在另一个入口（帧网格手动挂）刚好把某一格填了。事务内逐格 `countByFrame`
+     * 二次判空，把这段时间差挡在事务里——单张挂帧用的也是同一招（见上方 attachToFrame）。
+     * 发现任何一格被占就整体回退，理由见 [BatchAttachResult.FrameOccupied]。
+     *
+     * ## 照片被删/已被归帧时不回退
+     *
+     * `attachToFrameByNo` 自带 `AND frameId IS NULL` 过滤，受影响行数为 0 说明
+     * 这张照片动不了了。这不是冲突（那一帧还是空的），跳过它、继续挂其余的，
+     * 差额交给界面报数。回退整批会让「有人在 300 毫秒前删了一张照片」
+     * 毁掉另外 35 张的归档。
+     */
+    override suspend fun attachBatchToFrames(
+        rollId: Long,
+        slots: List<FrameSlot>,
+        photoIds: List<Long>,
+    ): BatchAttachResult = withContext(Dispatchers.IO) {
+        if (photoIds.isEmpty()) return@withContext BatchAttachResult.NothingToAttach
+        if (slots.isEmpty()) return@withContext BatchAttachResult.NoEmptyFrames
+        try {
+            transactions.inTransaction {
+                for (slot in slots) {
+                    if (photoRecordDao.countByFrame(slot.frameId) > 0) {
+                        return@inTransaction BatchAttachResult.FrameOccupied(slot.frameNo)
+                    }
+                }
+                val now = System.currentTimeMillis()
+                var assigned = 0
+                for ((index, photoId) in photoIds.withIndex()) {
+                    if (index >= slots.size) break // 这卷装不下全部，剩下的不挂
+                    val slot = slots[index]
+                    val updated = photoRecordDao.attachToFrameByNo(
+                        photoId = photoId,
+                        filmRollId = rollId,
+                        frameId = slot.frameId,
+                        frameNo = slot.frameNo,
+                        updatedAt = now,
+                    )
+                    if (updated > 0) assigned++
+                }
+                if (assigned == 0) {
+                    BatchAttachResult.PhotoMissing
+                } else {
+                    BatchAttachResult.Attached(
+                        assigned = assigned,
+                        requested = photoIds.size,
+                        firstFrameNo = slots.first().frameNo,
+                        lastFrameNo = slots[minOf(slots.size, photoIds.size) - 1].frameNo,
+                    )
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            // 页面销毁导致的取消不是失败，必须原样抛出（同导入链路）
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e(TAG, "批量归卷失败：roll=$rollId", error)
+            BatchAttachResult.Failed
         }
     }
 

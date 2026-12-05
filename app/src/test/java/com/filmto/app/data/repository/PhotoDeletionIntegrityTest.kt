@@ -438,6 +438,14 @@ internal class FakeRecordDao(private val assets: FakeAssetDao) : PhotoRecordDao 
         isPrimary: Boolean,
         updatedAt: Long,
     ): Int = photoTestUnsupported("attachToFrame")
+
+    override suspend fun attachToFrameByNo(
+        photoId: Long,
+        filmRollId: Long,
+        frameId: Long,
+        frameNo: Int,
+        updatedAt: Long,
+    ): Int = photoTestUnsupported("attachToFrameByNo")
 }
 
 /**

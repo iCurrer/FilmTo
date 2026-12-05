@@ -7,15 +7,18 @@ import com.filmto.app.data.local.TransactionRunner
 import com.filmto.app.data.media.PhotoImporter
 import com.filmto.app.data.repository.OfflineCameraRepository
 import com.filmto.app.data.repository.OfflineFilmRollRepository
+import com.filmto.app.data.repository.OfflineInventoryRepository
 import com.filmto.app.data.repository.OfflinePhotoRepository
 import com.filmto.app.data.settings.DataStoreSettingsRepository
 import com.filmto.app.data.repository.OfflineDeviceLibraryRepository
 import com.filmto.app.domain.repository.CameraRepository
 import com.filmto.app.domain.repository.DeviceLibraryRepository
 import com.filmto.app.domain.repository.FilmRollRepository
+import com.filmto.app.domain.repository.InventoryRepository
 import com.filmto.app.domain.repository.PhotoRepository
 import com.filmto.app.domain.repository.SettingsRepository
 import com.filmto.app.domain.usecase.AttachPhotoToFrameUseCase
+import com.filmto.app.domain.usecase.AttachPhotosToRollUseCase
 import com.filmto.app.domain.usecase.CreateFilmRollUseCase
 import com.filmto.app.domain.usecase.DeletePhotoUseCase
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
@@ -93,6 +96,8 @@ class AppContainer(context: Context) {
             filmRollDao = database.filmRollDao(),
             filmStockDao = database.filmStockDao(),
             frameRecordDao = database.frameRecordDao(),
+            // 建卷与自动扣库存必须共享同一个事务（D55）
+            inventoryDao = database.inventoryDao(),
             // 帧网格要画缩略图，而库里存的是相对路径（D46）
             mediaRoot = mediaRoot,
         )
@@ -100,6 +105,15 @@ class AppContainer(context: Context) {
 
     val cameraRepository: CameraRepository by lazy {
         OfflineCameraRepository(cameraDeviceDao = database.cameraDeviceDao())
+    }
+
+    /** 最简库存（D55）：手动入库/盘点与建卷自动扣减共用同一组 DAO。 */
+    val inventoryRepository: InventoryRepository by lazy {
+        OfflineInventoryRepository(
+            transactions = transactionRunner,
+            filmStockDao = database.filmStockDao(),
+            inventoryDao = database.inventoryDao(),
+        )
     }
 
     /**
@@ -178,6 +192,14 @@ class AppContainer(context: Context) {
     /** 把一张照片挂到某一帧（D46）：帧号 → frameId 的校验在这里做。 */
     val attachPhotoToFrameUseCase: AttachPhotoToFrameUseCase by lazy {
         AttachPhotoToFrameUseCase(
+            photos = photoRepository,
+            rolls = filmRollRepository,
+        )
+    }
+
+    /** 把一批照片挂到某一卷（D56）：导入后归卷的批量入口。 */
+    val attachPhotosToRollUseCase: AttachPhotosToRollUseCase by lazy {
+        AttachPhotosToRollUseCase(
             photos = photoRepository,
             rolls = filmRollRepository,
         )

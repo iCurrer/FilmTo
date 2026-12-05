@@ -11,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -35,8 +37,11 @@ import com.filmto.app.core.ui.component.FilmtoDock
 import com.filmto.app.core.ui.component.labelRes
 import com.filmto.app.core.ui.component.rejectMessageRes
 import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
+import com.filmto.app.core.ui.component.messageArgs
+import com.filmto.app.core.ui.component.messageRes
 import com.filmto.app.core.ui.navigation.AppTab
 import com.filmto.app.core.ui.navigation.DockRoutes
+import com.filmto.app.domain.model.BatchAttachResult
 import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.domain.model.RollAdvanceResult
 import com.filmto.app.feature.detail.PhotoDetailEffect
@@ -66,6 +71,9 @@ import com.filmto.app.feature.film.messageRes
 import com.filmto.app.feature.home.HomeEffect
 import com.filmto.app.feature.home.HomeScreen
 import com.filmto.app.feature.home.HomeViewModel
+import com.filmto.app.feature.inventory.InventoryScreen
+import com.filmto.app.feature.inventory.InventoryViewModel
+import com.filmto.app.feature.inventory.messageRes
 import com.filmto.app.feature.more.MoreScreen
 import com.filmto.app.feature.search.PhotoSearchScreen
 import com.filmto.app.feature.search.PhotoSearchViewModel
@@ -126,6 +134,13 @@ fun FilmtoApp() {
     // 设备编辑页从哪来、编辑的是哪一台（D51）。-1 表示"新增"
     var deviceEditOrigin by rememberSaveable { mutableStateOf(ROUTE_DEVICES) }
     var openedDeviceId by rememberSaveable { mutableStateOf(NO_DEVICE) }
+    // 导入后归卷（D56）：从首页弹层选「新建一卷」时，这批照片 id 要跨页面带到建卷页，
+    // 建完自动落位。只在跳转那一刻有值，建完即清。
+    // 不用 rememberSaveable：List<Long> 不是 Bundle 可存类型。旋转丢它的代价
+    // 只是「这卷建完不自动归卷」，比恢复时抛异常轻得多。
+    var pendingAssignPhotoIds by remember { mutableStateOf(emptyList<Long>()) }
+    // 建卷 → 详情的一次性提示（D56 归卷结果）。显示完由详情路由清掉
+    var detailFlashMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     // ---- 全局导航的三件东西（D43）----
     //
@@ -219,6 +234,15 @@ fun FilmtoApp() {
             ROUTE_MORE -> stateHolder.SaveableStateProvider(key = ROUTE_MORE) {
                 MoreScreen(
                     onOpenDevices = { route = ROUTE_DEVICES },
+                    onOpenInventory = { route = ROUTE_INVENTORY },
+                    glassBackdrop = hazeState,
+                )
+            }
+
+            ROUTE_INVENTORY -> stateHolder.SaveableStateProvider(key = ROUTE_INVENTORY) {
+                InventoryRoute(
+                    container = container,
+                    onBack = { route = ROUTE_MORE },
                     glassBackdrop = hazeState,
                 )
             }
@@ -250,10 +274,16 @@ fun FilmtoApp() {
             ROUTE_ROLL_CREATE -> stateHolder.SaveableStateProvider(key = ROUTE_ROLL_CREATE) {
                 RollCreateRoute(
                     container = container,
-                    onBack = { route = rollCreateOrigin },
+                    pendingAssignPhotoIds = pendingAssignPhotoIds,
+                    onBack = {
+                        pendingAssignPhotoIds = emptyList()
+                        route = rollCreateOrigin
+                    },
                     // 创建成功进详情页（D42）：用户刚建完一卷，下一步就是看这卷或往里导照片。
                     // 退回列表也说得通，但那一屏只多了一张卡片，等于什么都没发生。
-                    onCreated = { rollId ->
+                    onCreated = { rollId, message ->
+                        pendingAssignPhotoIds = emptyList()
+                        detailFlashMessage = message
                         openedRollId = rollId
                         route = ROUTE_ROLL_DETAIL
                     },
@@ -265,6 +295,8 @@ fun FilmtoApp() {
                 FilmRollDetailRoute(
                     container = container,
                     rollId = openedRollId,
+                    flashMessage = detailFlashMessage,
+                    onFlashShown = { detailFlashMessage = null },
                     onBack = { route = ROUTE_FILM },
                     onOpenPhoto = { photoId ->
                         openedPhotoId = photoId
@@ -288,6 +320,12 @@ fun FilmtoApp() {
                     onOpenSearch = { route = ROUTE_SEARCH },
                     onCreateRoll = {
                         rollCreateOrigin = ROUTE_HOME
+                        pendingAssignPhotoIds = emptyList()
+                        route = ROUTE_ROLL_CREATE
+                    },
+                    onCreateRollForBatch = { photoIds ->
+                        rollCreateOrigin = ROUTE_HOME
+                        pendingAssignPhotoIds = photoIds
                         route = ROUTE_ROLL_CREATE
                     },
                     glassBackdrop = hazeState,
@@ -345,11 +383,14 @@ private fun HomeRoute(
     onOpenSettings: () -> Unit,
     onOpenSearch: () -> Unit,
     onCreateRoll: () -> Unit,
+    onCreateRollForBatch: (List<Long>) -> Unit,
     glassBackdrop: HazeState,
     canvasInteraction: MutableState<Boolean>,
 ) {
     val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(container))
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val assignSheet by homeViewModel.assignSheet.collectAsStateWithLifecycle()
+    val rollChoices by homeViewModel.rollChoices.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     // 用 LocalResources 而不是 LocalContext.getString：后者不随配置变化重建，
@@ -364,6 +405,23 @@ private fun HomeRoute(
                     snackbarHostState.showSnackbar(
                         resources.getString(effect.messageRes, *effect.args.toTypedArray()),
                     )
+
+                // 导入完成（D56）：提示语带「归卷」动作，点它才打开目标卷选择。
+                // 动作按钮而不是直接弹层——用户可能想先看看导入了什么。
+                is HomeEffect.PromptAssign -> {
+                    val outcome = snackbarHostState.showSnackbar(
+                        message = resources.getString(
+                            effect.messageRes,
+                            *effect.args.toTypedArray(),
+                        ),
+                        actionLabel = resources.getString(R.string.home_import_assign_action),
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (outcome == SnackbarResult.ActionPerformed) {
+                        homeViewModel.openAssignSheet(effect.photoIds)
+                    }
+                }
             }
         }
     }
@@ -379,6 +437,11 @@ private fun HomeRoute(
         glassBackdrop = glassBackdrop,
         canvasInteraction = canvasInteraction,
         snackbarHostState = snackbarHostState,
+        assignSheet = assignSheet,
+        rollChoices = rollChoices,
+        onPickRoll = homeViewModel::assignToRoll,
+        onDismissAssignSheet = homeViewModel::dismissAssignSheet,
+        onCreateRollForBatch = onCreateRollForBatch,
     )
 }
 
@@ -428,8 +491,9 @@ private fun FilmRollListRoute(
 @Composable
 private fun RollCreateRoute(
     container: AppContainer,
+    pendingAssignPhotoIds: List<Long>,
     onBack: () -> Unit,
-    onCreated: (Long) -> Unit,
+    onCreated: (Long, String?) -> Unit,
 ) {
     val createViewModel: RollCreateViewModel = viewModel(
         factory = RollCreateViewModel.factory(container),
@@ -438,16 +502,28 @@ private fun RollCreateRoute(
     val isSubmitting by createViewModel.isSubmitting.collectAsStateWithLifecycle()
     val stocks by createViewModel.stocks.collectAsStateWithLifecycle()
     val cameras by createViewModel.cameraDevices.collectAsStateWithLifecycle()
+    // 库存剩余量（D55）：只用于在选择器里显示「剩 N 卷」，不参与建卷校验
+    val remainingByKey by createViewModel.inventoryRemaining.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
+
+    // 导入后归卷（D56）：进页时把这批照片交给 ViewModel，建完自动落位。
+    // 一次性读取（rememberSnapshotStateFlow 的当前值），重建不会重复赋值。
+    LaunchedEffect(pendingAssignPhotoIds) {
+        createViewModel.setPendingAssign(pendingAssignPhotoIds)
+    }
 
     LaunchedEffect(createViewModel, resources) {
         createViewModel.effects.collect { effect ->
             when (effect) {
                 is RollCreateEffect.Created -> {
                     createViewModel.leave()
-                    onCreated(effect.rollId)
+                    // 归卷结果翻成一句提示带到详情页（D56）：成功也要说，
+                    // "建完直接进详情、自己数格子"不算反馈
+                    onCreated(effect.rollId, effect.assignResult?.let { result ->
+                        resources.getString(result.messageRes(), *result.messageArgs().toTypedArray())
+                    })
                 }
 
                 // 校验失败留在页面上：用户要改的正是这里的内容
@@ -481,6 +557,7 @@ private fun RollCreateRoute(
         form = form,
         stocks = stocks,
         cameras = cameras,
+        remainingByKey = remainingByKey,
         isSubmitting = isSubmitting,
         onBack = {
             createViewModel.leave()
@@ -507,6 +584,8 @@ private fun RollCreateRoute(
 private fun FilmRollDetailRoute(
     container: AppContainer,
     rollId: Long,
+    flashMessage: String?,
+    onFlashShown: () -> Unit,
     onBack: () -> Unit,
     onOpenPhoto: (Long) -> Unit,
 ) {
@@ -519,6 +598,15 @@ private fun FilmRollDetailRoute(
     val advanceDialog by detailViewModel.advanceDialog.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
+
+    // 建卷带过来的一次性提示（D56 归卷结果）。显示完就清掉：
+    // 留在状态里会在下一次进详情页时再弹一遍。
+    LaunchedEffect(flashMessage) {
+        if (flashMessage != null) {
+            snackbarHostState.showSnackbar(flashMessage)
+            onFlashShown()
+        }
+    }
 
     LaunchedEffect(detailViewModel) {
         detailViewModel.effects.collect { result ->
@@ -615,6 +703,42 @@ private fun DeviceListRoute(
         onCreateClick = onCreate,
         onOpenDevice = { device -> onOpen(device.id) },
         onRetry = { /* 设备列表由 Flow 驱动，重进页面即重订阅 */ },
+        glassBackdrop = glassBackdrop,
+    )
+}
+
+/**
+ * 库存路由（D55/D56）。
+ *
+ * 保存结果走 Snackbar：入库/校正都是一次性反馈，不进状态（旋屏不该重播）。
+ */
+@Composable
+private fun InventoryRoute(
+    container: AppContainer,
+    onBack: () -> Unit,
+    glassBackdrop: HazeState,
+) {
+    val inventoryViewModel: InventoryViewModel = viewModel(
+        factory = InventoryViewModel.factory(container),
+    )
+    val rows by inventoryViewModel.rows.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    LaunchedEffect(inventoryViewModel, resources) {
+        inventoryViewModel.effects.collect { effect ->
+            snackbarHostState.showSnackbar(resources.getString(effect.messageRes()))
+        }
+    }
+
+    InventoryScreen(
+        rows = rows,
+        onBack = onBack,
+        onPurchase = { row, quantity -> inventoryViewModel.purchase(row.option, quantity) },
+        onCorrect = { row, quantity ->
+            row.stockId?.let { id -> inventoryViewModel.correct(id, quantity) }
+        },
+        snackbarHostState = snackbarHostState,
         glassBackdrop = glassBackdrop,
     )
 }
@@ -986,6 +1110,7 @@ private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SEARCH = "search"
 private const val ROUTE_MORE = "more"
 private const val ROUTE_DEVICES = "devices"
+private const val ROUTE_INVENTORY = "inventory"
 private const val ROUTE_DEVICE_EDIT = "device-edit-"
 
 /** 设备编辑页的"新增"哨兵值。用 -1 而不是 0：0 也是合法主键的边界值，容易看错。 */

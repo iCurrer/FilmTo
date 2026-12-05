@@ -48,4 +48,34 @@ sealed interface HomeEffect {
         @param:StringRes val messageRes: Int,
         val args: List<Any> = emptyList(),
     ) : HomeEffect
+
+    /**
+     * 导入完成且有新照片入库（D56）：提示语 + 「归卷」动作。
+     *
+     * 单独一个效果而不是给 [ShowMessage] 加可选动作：动作按钮带的是**这一批
+     * 照片的 id**，属于本次导入的一次性数据；塞进通用提示会让每个提示都
+     * 得考虑"要不要带动作"，而真正用到的只有导入这一处。
+     *
+     * @param photoIds 本次导入入库的照片 id，按导入顺序。
+     */
+    data class PromptAssign(
+        @param:StringRes val messageRes: Int,
+        val args: List<Any> = emptyList(),
+        val photoIds: List<Long>,
+    ) : HomeEffect
+}
+
+/**
+ * 导入后归卷的底部选择（D56）。
+ *
+ * 与帧选择器一样独立成状态流：它是"打开/关闭"的弹层，不跟着首页数据走。
+ * [Showing] 只持有照片 id，卷列表由 ViewModel 的常驻流提供——
+ * 弹层开着的时候建了一卷新卷，列表要能自己长出来。
+ */
+sealed interface AssignSheetUiState {
+
+    data object Hidden : AssignSheetUiState
+
+    /** @param photoIds 待归卷的照片，按扫描顺序。 */
+    data class Showing(val photoIds: List<Long>) : AssignSheetUiState
 }

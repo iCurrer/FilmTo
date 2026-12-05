@@ -40,9 +40,11 @@ import com.filmto.app.core.ui.component.MessageEmphasis
 import com.filmto.app.core.ui.component.MessageState
 import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
 import com.filmto.app.core.ui.theme.FilmtoTheme
+import com.filmto.app.domain.model.FilmRollSummary
 import com.filmto.app.domain.model.HomeSummary
 import com.filmto.app.domain.model.LayoutMode
 import com.filmto.app.domain.model.PhotoCard
+import com.filmto.app.feature.home.component.AssignToRollSheet
 import com.filmto.app.feature.home.component.HomeTopBar
 import com.filmto.app.feature.home.component.InfinitePhotoCanvas
 import com.filmto.app.feature.home.component.StaggeredPhotoGrid
@@ -119,6 +121,11 @@ fun HomeScreen(
     canvasInteraction: MutableState<Boolean>,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
+    assignSheet: AssignSheetUiState = AssignSheetUiState.Hidden,
+    rollChoices: List<FilmRollSummary> = emptyList(),
+    onPickRoll: (Long) -> Unit = {},
+    onDismissAssignSheet: () -> Unit = {},
+    onCreateRollForBatch: (List<Long>) -> Unit = {},
 ) {
     // 悬浮元素（FAB / Snackbar）都要避开 Dock 与系统导航区。
     // 这个高度只有一处算法（core 的 rememberDockOccupiedHeight），
@@ -285,6 +292,17 @@ fun HomeScreen(
                 // 让出 FAB：两者原本用同一个 bottom，Snackbar 会在 FAB 出现时直接盖住它
                 .padding(horizontal = 16.dp)
                 .padding(bottom = dockOccupiedHeight + FabSize + 12.dp),
+        )
+    }
+
+    // 导入后归卷（D56）：弹层只在 Showing 时组合，Hidden 不留任何状态
+    if (assignSheet is AssignSheetUiState.Showing) {
+        AssignToRollSheet(
+            rolls = rollChoices,
+            photoCount = assignSheet.photoIds.size,
+            onPick = onPickRoll,
+            onCreateNew = { onCreateRollForBatch(assignSheet.photoIds) },
+            onDismiss = onDismissAssignSheet,
         )
     }
 }

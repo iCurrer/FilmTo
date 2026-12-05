@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,6 +55,7 @@ import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
 @Composable
 fun MoreScreen(
     onOpenDevices: () -> Unit,
+    onOpenInventory: () -> Unit,
     glassBackdrop: HazeState,
     modifier: Modifier = Modifier,
 ) {
@@ -90,12 +92,24 @@ fun MoreScreen(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
             ) {
-                MoreEntry(
-                    iconRes = R.drawable.ic_field_camera,
-                    title = stringResource(R.string.more_devices),
-                    description = stringResource(R.string.more_devices_desc),
-                    onClick = onOpenDevices,
-                )
+                Column {
+                    MoreEntry(
+                        iconRes = R.drawable.ic_field_camera,
+                        title = stringResource(R.string.more_devices),
+                        description = stringResource(R.string.more_devices_desc),
+                        onClick = onOpenDevices,
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    MoreEntry(
+                        iconRes = R.drawable.ic_film_canister,
+                        title = stringResource(R.string.more_inventory),
+                        description = stringResource(R.string.more_inventory_desc),
+                        onClick = onOpenInventory,
+                    )
+                }
             }
 
             // 给 Dock 让位：这一页没有列表，但最后一项仍可能被玻璃压住

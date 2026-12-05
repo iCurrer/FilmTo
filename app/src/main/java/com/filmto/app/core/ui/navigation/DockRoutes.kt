@@ -45,6 +45,7 @@ object DockRoutes {
         "roll-create",
         "roll-detail",
         "devices",
+        "inventory",
     )
 
     /** 一级页面：有 Dock、没有返回箭头。 */
