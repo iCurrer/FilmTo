@@ -38,6 +38,8 @@ fun FilmCover.drawableRes(): Int = when (this) {
     FilmCover.HP5_400 -> R.drawable.film_cover_hp5_400
     FilmCover.DELTA_100 -> R.drawable.film_cover_delta_100
     FilmCover.TRIX_400 -> R.drawable.film_cover_trix_400
+    FilmCover.LUCKY_SHD400 -> R.drawable.film_cover_lucky_shd400
+    FilmCover.LUCKY_COLOR_200 -> R.drawable.film_cover_lucky_color_200
 }
 
 /** 可空的便捷版本：自定义型号没有封面，调用方据此决定画占位。 */

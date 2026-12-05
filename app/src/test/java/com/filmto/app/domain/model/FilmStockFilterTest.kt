@@ -28,14 +28,14 @@ class FilmStockFilterTest {
     @Test
     fun `按彩色负片分类只留彩负`() {
         val result = filterFilmStocks(presets, query = "", type = FilmType.COLOR_NEGATIVE)
-        assertEquals(7, result.size)
+        assertEquals(8, result.size)
         assertTrue(result.all { it.filmType == FilmType.COLOR_NEGATIVE })
     }
 
     @Test
     fun `按黑白负片分类只留黑白`() {
         val result = filterFilmStocks(presets, query = "", type = FilmType.BW_NEGATIVE)
-        assertEquals(3, result.size)
+        assertEquals(4, result.size)
         assertTrue(result.all { it.filmType == FilmType.BW_NEGATIVE })
     }
 
@@ -88,9 +88,22 @@ class FilmStockFilterTest {
         assertEquals(3, colorOnly.size)
 
         val bwOnly = filterFilmStocks(presets, query = "400", type = FilmType.BW_NEGATIVE)
-        assertEquals(2, bwOnly.size)
+        assertEquals(3, bwOnly.size)
         assertTrue(bwOnly.any { it.model == "Tri-X 400" })
         assertTrue(bwOnly.any { it.model == "HP5 Plus 400" })
+        assertTrue(bwOnly.any { it.model == "SHD400" })
+    }
+
+    @Test
+    fun `新增乐凯两款能被品牌与型号搜到`() {
+        val lucky = filterFilmStocks(presets, query = "乐凯", type = null)
+        assertEquals(2, lucky.size)
+        assertTrue(lucky.any { it.model == "SHD400" && it.iso == 400 && it.filmType == FilmType.BW_NEGATIVE })
+        assertTrue(lucky.any { it.model == "彩色 200" && it.iso == 200 && it.filmType == FilmType.COLOR_NEGATIVE })
+
+        // 中文型号片段同样走 contains，不需要额外索引
+        assertEquals(1, filterFilmStocks(presets, query = "shd400", type = null).size)
+        assertEquals(1, filterFilmStocks(presets, query = "彩色", type = null).size)
     }
 
     @Test

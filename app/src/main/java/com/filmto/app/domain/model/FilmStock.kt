@@ -43,6 +43,8 @@ enum class FilmCover {
     HP5_400,
     DELTA_100,
     TRIX_400,
+    LUCKY_SHD400,
+    LUCKY_COLOR_200,
 }
 
 /**

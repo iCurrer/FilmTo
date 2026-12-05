@@ -82,6 +82,14 @@ object PresetFilmStocks {
             cover = FilmCover.FUJIFILM_400,
         ),
         preset(
+            key = "lucky-color-200",
+            brand = "乐凯",
+            model = "彩色 200",
+            iso = 200,
+            filmType = FilmType.COLOR_NEGATIVE,
+            cover = FilmCover.LUCKY_COLOR_200,
+        ),
+        preset(
             key = "ilford-hp5-400",
             brand = "Ilford",
             model = "HP5 Plus 400",
@@ -104,6 +112,14 @@ object PresetFilmStocks {
             iso = 400,
             filmType = FilmType.BW_NEGATIVE,
             cover = FilmCover.TRIX_400,
+        ),
+        preset(
+            key = "lucky-shd400",
+            brand = "乐凯",
+            model = "SHD400",
+            iso = 400,
+            filmType = FilmType.BW_NEGATIVE,
+            cover = FilmCover.LUCKY_SHD400,
         ),
     )
 
