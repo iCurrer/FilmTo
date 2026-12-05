@@ -142,6 +142,56 @@ class DockRenderTest {
         assertNotEquals("Dock 中心与页面底色相同，说明 Dock 没画出来", pagePixel, dockPixel)
     }
 
+    /**
+     * 沿 Dock 的中轴线从上往下扫一遍，返回每个 y 的 luma。
+     *
+     * 用它做两件事：找"顶部有没有一条比底色更暗的带"，以及量"本体与页面差多少"。
+     */
+    private fun verticalProfile(x: Int, fromY: Int, toY: Int): List<Int> =
+        (fromY..toY).map { y -> luma(bitmap.getPixel(x, y)) }
+
+    private fun dockTop(): Int =
+        bitmap.height - dpToPx(bottomPaddingDp) - dpToPx(DockHeight.value)
+
+    private fun dockBottom(): Int = bitmap.height - dpToPx(bottomPaddingDp)
+
+    @Test
+    fun `大胶囊上方没有暗带`() {
+        // 主人报「大胶囊上方区域还是有一条黑色阴影」。
+        // 判据：Dock 上沿**上方** 24dp 的范围内，任何一点的 luma 都不该比页面底色更暗
+        // 超过 8（允许光晕造成的一点点自然变暗，但不允许"一条带"）
+        renderDock()
+
+        val x = bitmap.width / 2
+        val top = dockTop()
+        val pageLuma = luma(pageColor.toArgb())
+        val scanFrom = (top - dpToPx(24f)).coerceAtLeast(0)
+
+        val darkest = (scanFrom until top).minOf { y -> luma(bitmap.getPixel(x, y)) }
+        assertTrue(
+            "Dock 上方 24dp 内最暗 luma=$darkest，页面底色 luma=$pageLuma：" +
+                "顶部有暗带（黑阴影缺陷回来了）",
+            darkest >= pageLuma - 8,
+        )
+    }
+
+    @Test
+    fun `大胶囊本体与页面底色有明显区别`() {
+        // 主人报「大胶囊总是和白色背景融为一体」。
+        // 判据：本体中心与页面的 luma 差 ≥ 6（#FAFAFA=250、#F0F0F0=240，差 10）。
+        // 这个阈值直接把"底色又变回 #F7F7F7"（差 3）挡在外面
+        renderDock()
+
+        val x = bitmap.width / 2
+        val bodyLuma = luma(bitmap.getPixel(x, dockTop() + dpToPx(DockHeight.value) / 2))
+        val pageLuma = luma(bitmap.getPixel(x, bitmap.height / 3))
+
+        assertTrue(
+            "本体 luma=$bodyLuma 与页面 luma=$pageLuma 太接近：Dock 会与背景融为一体",
+            pageLuma - bodyLuma >= 6,
+        )
+    }
+
     @Test
     fun `整张图没有成片的深色块`() {
         renderDock()

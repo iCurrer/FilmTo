@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,6 +65,7 @@ import com.filmto.app.core.ui.navigation.AppTab
 import com.filmto.app.core.ui.theme.DockFloatShadow
 import com.filmto.app.core.ui.theme.DockFloatShadowAmbient
 import com.filmto.app.core.ui.theme.DockFrostBase
+import com.filmto.app.core.ui.theme.DockHalo
 import com.filmto.app.core.ui.theme.DockFrostHighlight
 import com.filmto.app.core.ui.theme.DockFrostInnerShade
 import dev.chrisbanes.haze.HazeInput
@@ -308,19 +311,38 @@ fun FilmtoDock(
     val dockSurface = Modifier.background(
         brush = Brush.verticalGradient(
             colorStops = arrayOf(
-                // 阳：上半部纯白受光。0.55 覆盖图标与文字所在的视觉重心
+                // 阳：顶部 `#F7F7F7` → 0.45 处落到 `#F0F0F0`。
+                // 高光只敢给到 #F7F7F7（不是纯白）：纯白高光比底色还亮，
+                // 与下面的暗边互相衬托，就是"顶部一道黑边"的成因之一（D52·2）
                 0f to DockFrostHighlight,
-                0.55f to DockFrostBase,
+                0.45f to DockFrostBase,
                 1f to DockFrostBase,
             ),
         ),
         shape = shape,
     )
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(DockHeight)
+    // 外圈光晕（阴阳的"阴"）：一个比 Dock 大 2×HaloSpread 的 Box，
+    // 用"中心透明 → 边缘 8% 黑"的径向渐变，让 Dock 四周有一圈极淡的暗。
+    //
+    // 这是"和白色背景融为一体"的正解：Dock 底色已经被对比度卡死在 #F0F0F0
+    // （再深未选中文字就掉到 4.5:1 以下），剩下的分离只能靠**外圈**做，
+    // 而不是继续压暗本体、也不是加描边。
+    //
+    // 画在 Dock 的 `shadow` 之前、同一个 Box 里：它在布局上不占位（
+    // `matchParentSize` 之外用负 padding 会改变测量），所以这里用
+    // `Modifier.offset` + 固定尺寸在 draw 阶段外扩——见 `DockHaloBackdrop`。
+    // **不能**把 `modifier`（含 fillMaxWidth）交给这个外层 Box：
+    // 那样它的高度会被内容撑开，而 `DockHaloBackdrop` 的 `fillMaxSize` 就铺满了
+    // 一整块矩形——实测表现是"Dock 上方 24dp 全是 237 的灰"（页面本该是 250）。
+    // 光晕层必须和 Dock 本体**同尺寸**，靠 `NegativeOffset` 画到边界外面。
+    Box(modifier = modifier.wrapContentHeight()) {
+        DockHaloBackdrop()
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(DockHeight)
             // 外投影（阴·外）：Dock 浮在页面之上。用专门一档色值而不是放大卡片阴影，
             // 后者的 12% 在 16dp 半径上会摊成一层灰雾，Dock 边缘反而变糊
             .shadow(
@@ -496,9 +518,88 @@ fun FilmtoDock(
                         }
                     }
                 },
-        )
+            )
+        }
     }
 }
+
+/**
+ * 外圈光晕（D52·2）。
+ *
+ * ## 它在解决什么
+ *
+ * 主人报「大胶囊总是和白色背景融为一体」。Dock 底色被对比度卡在 `#F0F0F0`——
+ * 再深一档，未选中文字（`#6E6E6E`，12sp）就掉到 4.5:1 以下，那是拿可读性换轮廓。
+ * 所以分离只能做在**Dock 外面**：一圈从 Dock 边缘向外衰减到透明的极淡暗。
+ *
+ * ## 为什么不是 `shadow`
+ *
+ * `Modifier.shadow` 有方向（往下）、边缘硬、且有截断阈值——它给的是"投影"，
+ * 说明"离地有高度"；这里要的是**四周均匀**的环境遮蔽，说明"这里有一块东西"。
+ * 两者都要，所以它们同时存在：`shadow` 负责高度，本层负责边界。
+ *
+ * ## 为什么不是 `border`
+ *
+ * 主人明确要求不加边框。`border` 是一条**等宽实线**；本层是**宽度 10dp 的渐变**，
+ * 靠"向外衰减"让人感觉到边界，看不到任何一条线。
+ *
+ * ## 实现
+ *
+ * 不用 `drawBehind`（那画在 Dock 自己的矩形内，出不了边）；
+ * 用一个铺满整个 Dock 区域、再往外 `outset` 的 `Canvas` 级矩形。
+ * 画的时候先铺一层"Dock 形状的透明洞"是做不到的，所以改用
+ * **环形渐变矩形**：直接画一块外扩圆角矩形，填充径向渐变
+ * （中心透明、边缘暗），然后把 Dock 本体（不透明）盖在上面——
+ * 视觉结果就是"从 Dock 边缘往外 10dp 的一圈柔和暗边"。
+ */
+@Composable
+private fun DockHaloBackdrop() {
+    // 绘制策略：画一块**外扩 HaloSpread 的圆角矩形**，用 `radialGradient`
+    // 让中心几乎全透明、靠近边缘才开始变暗、最外圈回落到透明——
+    // 这样从 Dock 边缘往外的那一圈才是一条"向外衰减的柔和暗环"。
+    //
+    // 用 `drawIntoCanvas` + PorterDuff 抠洞在这个场景下更准确，但代价是要处理
+    // 硬件层与 saveLayer 的开销；这里用纯渐变已经足够：Dock 本体（不透明）
+    // 会盖住渐变的内侧部分，剩下的可见区域恰好是外侧那圈。
+    // `matchParentSize` 在这里拿不到（不在 BoxScope 内），所以用
+    // `fillMaxWidth().height(DockHeight)` 显式对齐 Dock 本体——两者尺寸完全一致，
+    // 光晕只从边界往外那 10dp 画出去
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(DockHeight)
+            .drawBehind {
+                val spread = DockHaloSpread.toPx()
+                val outerWidth = size.width + spread * 2
+                val outerHeight = size.height + spread * 2
+                // 半径取外扩后矩形的一半宽高合成，保证渐变在四角也均匀
+                val radius = kotlin.math.hypot(outerWidth / 2f, outerHeight / 2f)
+                val innerRadius = (size.width / 2f).coerceAtLeast(1f)
+
+                drawRoundRect(
+                    brush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            // 0 → 内边界：全透明（这块会被 Dock 本体盖住）
+                            0f to Color.Transparent,
+                            (innerRadius / radius) to Color.Transparent,
+                            // 内边界往外一点：开始出现阴影
+                            ((innerRadius / radius) * 0.86f + 0.14f) to DockHalo,
+                            // 最外：回落到透明，避免一条硬边
+                            1f to Color.Transparent,
+                        ),
+                        center = Offset(outerWidth / 2f, outerHeight / 2f),
+                        radius = radius,
+                    ),
+                    topLeft = Offset(-spread, -spread),
+                    size = Size(outerWidth, outerHeight),
+                    cornerRadius = CornerRadius(size.height / 2f + spread),
+                )
+            },
+    )
+}
+
+/** 外圈光晕的外扩距离。10dp：小于投影半径（16dp），保证它读起来是"边界"而不是"影子"。 */
+private val DockHaloSpread = 10.dp
 
 /**
  * 一个入口。
@@ -592,30 +693,29 @@ private fun DockTab(
  */
 @Composable
 private fun DockInnerShadowOverlay() {
-    // 用 `Box` + `drawBehind` 而不是「两个 Spacer + background」：
-    // 后者要先把整条渐变铺满矩形再靠外层裁剪，一旦外层漏了 `clip` 就是黑矩形；
-    // 而 `drawBehind` 的两个 `drawRect` 只画那两条窄带，**不依赖裁剪**。
+    // 只在**底边**画一条内阴影（D52·2）。
+    //
+    // 第一版这里上下各画一条，结果顶边那条在纯白页面上像"大胶囊上方有一条黑阴影"
+    // ——主人报的第一个问题的直接原因。顶部本来就该受光，没有任何理由在那里压暗。
+    //
+    // 用 `drawBehind` 而不是「Spacer + background 铺满」：后者要先把整块矩形涂上色，
+    // 一旦外层漏了 `clip` 就露出黑直角（D52 第一版踩过）。`drawBehind` 只画那一条窄带，
+    // **不依赖裁剪**。
     Box(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
-                val topHeight = DockInnerShadowTop.toPx()
                 val bottomHeight = DockInnerShadowBottom.toPx()
 
-                // 顶边：只取一半浓度。作用是"框住高光"，不是"画一条暗边"
+                // 底边：用 S 形曲线（先慢后快再收）而不是线性渐变，
+                // 线性的"底部一条暗带"读起来像描边，S 形读起来像厚度
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(DockFrostInnerShade.copy(alpha = 0.5f), Color.Transparent),
-                        startY = 0f,
-                        endY = topHeight,
-                    ),
-                    size = Size(size.width, topHeight),
-                )
-
-                // 底边：比顶边重、比顶边宽。「下半部背光」是厚度感的主要来源
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, DockFrostInnerShade),
+                        colorStops = arrayOf(
+                            0f to Color.Transparent,
+                            0.62f to DockFrostInnerShade.copy(alpha = 0.45f),
+                            1f to DockFrostInnerShade,
+                        ),
                         startY = size.height - bottomHeight,
                         endY = size.height,
                     ),
@@ -626,8 +726,11 @@ private fun DockInnerShadowOverlay() {
     )
 }
 
-/** 顶边内阴影宽度。12dp：刚够盖住顶部圆角的过渡区，又不至于被看成一条暗带。 */
-private val DockInnerShadowTop = 12.dp
-
-/** 底边内阴影宽度。18dp：比顶边宽，「下半部背光」是厚度感的主要来源。 */
-private val DockInnerShadowBottom = 18.dp
+/**
+ * 底边内阴影宽度。
+ *
+ * 14dp 而不是第一版的 18dp：18dp 在 64dp 高的胶囊上占了近三成，读起来像"下沿积了一层灰"；
+ * 14dp 刚好覆盖圆角的过渡区（50% 圆角半径 32dp，14dp 处的水平内缩约 3dp），
+ * 不越过视觉重心。
+ */
+private val DockInnerShadowBottom = 14.dp
