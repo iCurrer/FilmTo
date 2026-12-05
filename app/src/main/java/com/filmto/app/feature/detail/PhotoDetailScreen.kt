@@ -4,18 +4,28 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,17 +45,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +76,8 @@ import com.filmto.app.core.ui.component.MessageState
 import com.filmto.app.core.ui.component.ScreenTopBar
 import com.filmto.app.core.ui.component.labelRes
 import com.filmto.app.core.ui.theme.FilmtoTheme
+import com.filmto.app.domain.model.Filmstrip
+import com.filmto.app.domain.model.FrameCell
 import com.filmto.app.domain.model.PhotoDetail
 import com.filmto.app.domain.model.RollStatus
 import java.io.File
@@ -86,6 +103,9 @@ import kotlinx.coroutines.withContext
  *   删除本身由 ViewModel 执行，本页只负责采集用户意图并展示结果。
  * @param onEdit 进入档案编辑页（D39）。与删除一样只在 [PhotoDetailUiState.Content] 下可用。
  * @param isDeleting 删除进行中：禁用入口并换成进度圈，避免连点产生第二次删除请求。
+ * @param filmstrip 同卷帧条（D61）。null 时整条不渲染；空帧不进入帧条，
+ *   只有一张照片的卷也不渲染。
+ * @param onOpenPhoto 帧条点按 / 图片左右滑时切换到同卷的另一张照片。
  */
 @Composable
 fun PhotoDetailScreen(
@@ -97,6 +117,8 @@ fun PhotoDetailScreen(
     modifier: Modifier = Modifier,
     isDeleting: Boolean = false,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    filmstrip: Filmstrip? = null,
+    onOpenPhoto: (Long) -> Unit = {},
 ) {
     // 系统返回键与左上角返回同一个动作：详情页没有"部分退出的子状态"，
     // 也就不需要拦截确认
@@ -153,6 +175,8 @@ fun PhotoDetailScreen(
 
                 is PhotoDetailUiState.Content -> DetailContent(
                     detail = state.detail,
+                    filmstrip = filmstrip,
+                    onOpenPhoto = onOpenPhoto,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -329,6 +353,8 @@ private fun DeleteConfirmDialog(
 @Composable
 private fun DetailContent(
     detail: PhotoDetail,
+    filmstrip: Filmstrip?,
+    onOpenPhoto: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -340,6 +366,8 @@ private fun DetailContent(
             Row(modifier = Modifier.fillMaxSize()) {
                 PhotoStage(
                     detail = detail,
+                    filmstrip = filmstrip,
+                    onOpenPhoto = onOpenPhoto,
                     modifier = Modifier
                         .weight(1.35f)
                         .fillMaxHeight(),
@@ -355,6 +383,8 @@ private fun DetailContent(
             Column(modifier = Modifier.fillMaxSize()) {
                 PhotoStage(
                     detail = detail,
+                    filmstrip = filmstrip,
+                    onOpenPhoto = onOpenPhoto,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
@@ -372,7 +402,7 @@ private fun DetailContent(
 }
 
 /**
- * 图片区。
+ * 图片区 + 同卷帧条（D61）。
  *
  * `ContentScale.Fit` 而不是 `Crop`：详情页的唯一职责是让用户看清这张照片，
  * 裁掉边缘就等于篡改了档案内容。留一点内边距避免照片紧贴屏幕硬边。
@@ -380,10 +410,16 @@ private fun DetailContent(
  * 文件缺失是真实会发生的状态（用户在系统侧清理过存储、或还原了数据库但没还原媒体目录），
  * 所以额外做一次存在性检查并给出说明——直接交给图片加载器只会留下一块灰底，
  * 用户无法区分"正在加载"和"文件没了"。
+ *
+ * 帧条只占图片区底部，不进入元数据面板：它回答的是"这一卷还有哪些照片"，
+ * 与"这张照片的字段"是两件事。左右滑手势挂在图片区，滑到边界时不做任何事
+ * （不循环、不弹提示）——翻到卷尾就是卷尾。
  */
 @Composable
 private fun PhotoStage(
     detail: PhotoDetail,
+    filmstrip: Filmstrip?,
+    onOpenPhoto: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val path = detail.imagePath
@@ -391,28 +427,186 @@ private fun PhotoStage(
         value = withContext(Dispatchers.IO) { path.isNotBlank() && File(path).isFile }
     }
 
-    Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            fileExists == false -> Text(
-                modifier = Modifier.padding(horizontal = 32.dp),
-                text = stringResource(R.string.detail_image_missing),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+    val swipeThreshold = with(LocalDensity.current) { FILMSTRIP_SWIPE_THRESHOLD.toPx() }
+    // `pointerInput` 的 block 只在 key 变化时重建，直接读组合参数会拿到捕获瞬间的旧值（D43 ⑦）。
+    // 用 rememberUpdatedState 读当前帧条与回调，手势进行中不会被重建打断。
+    val currentFilmstrip = rememberUpdatedState(filmstrip)
+    val currentOnOpenPhoto = rememberUpdatedState(onOpenPhoto)
 
-            path.isNotBlank() -> AsyncImage(
-                model = File(path),
-                contentDescription = stringResource(R.string.detail_image_a11y),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(8.dp),
+    Column(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .pointerInput(detail.id) {
+                    var dragTotal = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragTotal = 0f },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            dragTotal += dragAmount
+                        },
+                        onDragEnd = {
+                            val strip = currentFilmstrip.value
+                            val open = currentOnOpenPhoto.value
+                            when {
+                                dragTotal > swipeThreshold -> strip?.previousPhotoId?.let(open)
+                                dragTotal < -swipeThreshold -> strip?.nextPhotoId?.let(open)
+                            }
+                            dragTotal = 0f
+                        },
+                        onDragCancel = { dragTotal = 0f },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                fileExists == false -> Text(
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                    text = stringResource(R.string.detail_image_missing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+
+                path.isNotBlank() -> AsyncImage(
+                    model = File(path),
+                    contentDescription = stringResource(R.string.detail_image_a11y),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp),
+                )
+            }
+        }
+
+        if (filmstrip != null) {
+            FilmstripBar(
+                filmstrip = filmstrip,
+                currentPhotoId = detail.id,
+                onOpenPhoto = onOpenPhoto,
             )
         }
+    }
+}
+
+/**
+ * 同卷帧条（D61）。
+ *
+ * 只画有照片的帧（[buildFilmstrip] 已经过滤），当前这张用 2dp 主色描边高亮。
+ * 初始滚动位置让当前帧大约落在第三格：切到卷尾时不会只看到一格、右边全是空的。
+ *
+ * 条本身可横向滚动；点一格切换照片。图片区左右滑也走同一个回调，
+ * 两条路径共用 [Filmstrip.previousPhotoId] / [Filmstrip.nextPhotoId]。
+ */
+@Composable
+private fun FilmstripBar(
+    filmstrip: Filmstrip,
+    currentPhotoId: Long,
+    onOpenPhoto: (Long) -> Unit,
+) {
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (filmstrip.selectedIndex - FILMSTRIP_LEAD_ITEMS).coerceAtLeast(0),
+    )
+
+    // 切换照片时路由 key 会重建，`rememberLazyListState` 的 initial 值只在重建那一刻取；
+    // ViewModel 的帧条可能晚一拍才带上新的 selectedIndex，所以这里再跟一次。
+    // 只在选中项变化时跑，用户手动横滚帧条不会被拽回来。
+    LaunchedEffect(filmstrip.selectedIndex) {
+        val target = (filmstrip.selectedIndex - FILMSTRIP_LEAD_ITEMS).coerceAtLeast(0)
+        if (listState.firstVisibleItemIndex != target) {
+            listState.scrollToItem(target)
+        }
+    }
+
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        LazyRow(
+            state = listState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(items = filmstrip.frames, key = { it.frameNo }) { cell ->
+                FilmstripItem(
+                    cell = cell,
+                    selected = cell.photoId == currentPhotoId,
+                    onClick = {
+                        val photoId = cell.photoId
+                        if (photoId != null && photoId != currentPhotoId) {
+                            onOpenPhoto(photoId)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilmstripItem(
+    cell: FrameCell,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(6.dp)
+    val description = if (selected) {
+        stringResource(R.string.detail_filmstrip_current_a11y, cell.frameNo)
+    } else {
+        stringResource(R.string.detail_filmstrip_item_a11y, cell.frameNo)
+    }
+
+    Column(
+        modifier = Modifier
+            .width(56.dp)
+            .clip(shape)
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(bottom = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(38.dp)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                    shape = shape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!cell.thumbnailPath.isNullOrBlank()) {
+                AsyncImage(
+                    model = File(cell.thumbnailPath),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = cell.frameNo.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            text = cell.frameNo.toString(),
+            modifier = Modifier.padding(top = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+        )
     }
 }
 
@@ -433,6 +627,11 @@ private fun MetadataPanel(
     val dateFormatter = remember(locale) { DateTimeFormatter.ofPattern("yyyy.MM.dd", locale) }
     val dateTimeFormatter = remember(locale) { DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm", locale) }
     val context = LocalContext.current
+
+    // 帧条切照片时详情页组合不再重建，滚动位置要自己复位；
+    // 否则从字段多的照片切到字段少的照片会停在一片空白上。
+    val scrollState = rememberScrollState()
+    LaunchedEffect(detail.id) { scrollState.scrollTo(0) }
 
     val shootItems = buildList {
         detail.shotAt?.let {
@@ -477,7 +676,7 @@ private fun MetadataPanel(
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
@@ -572,6 +771,12 @@ private fun MetaRow(item: MetaItem) {
 /** 间隙常量：分组之间 20dp、组内靠标签与行的 10dp 顶部留白形成节奏（4dp 网格）。 */
 private val SECTION_GAP = 20.dp
 
+/** 图片区左右滑切换照片的位移阈值。低于这个值视为误触，不切图。 */
+private val FILMSTRIP_SWIPE_THRESHOLD = 56.dp
+
+/** 帧条初始滚动时，当前帧前面保留的格数：切到卷尾时不会只看到一格。 */
+private const val FILMSTRIP_LEAD_ITEMS = 2
+
 /**
  * 拍摄/冲洗日期格式化。
  *
@@ -637,6 +842,18 @@ private fun PhotoDetailContentPreview() {
             onRetry = {},
             onDelete = {},
             onEdit = {},
+            // 预览里用空缩略图，直接展示帧条的占位与高亮；真实数据来自 Room
+            filmstrip = Filmstrip(
+                frames = listOf(
+                    FrameCell(frameNo = 10, photoId = 1, thumbnailPath = null),
+                    FrameCell(frameNo = 11, photoId = 2, thumbnailPath = null),
+                    FrameCell(frameNo = 12, photoId = 3, thumbnailPath = null),
+                    FrameCell(frameNo = 13, photoId = 4, thumbnailPath = null),
+                    FrameCell(frameNo = 14, photoId = 5, thumbnailPath = null),
+                ),
+                selectedIndex = 0,
+            ),
+            onOpenPhoto = {},
         )
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +45,7 @@ import com.filmto.app.core.ui.navigation.DockRoutes
 import com.filmto.app.domain.model.BatchAttachResult
 import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.domain.model.RollAdvanceResult
+import com.filmto.app.feature.album.AlbumScreen
 import com.filmto.app.feature.detail.PhotoDetailEffect
 import com.filmto.app.feature.detail.PhotoDetailScreen
 import com.filmto.app.feature.detail.PhotoDetailViewModel
@@ -122,8 +124,8 @@ fun FilmtoApp() {
     val container = rememberContainer()
     val stateHolder = rememberSaveableStateHolder()
     var route by rememberSaveable { mutableStateOf(ROUTE_HOME) }
-    var openedPhotoId by rememberSaveable { mutableStateOf(-1L) }
-    var openedRollId by rememberSaveable { mutableStateOf(-1L) }
+    var openedPhotoId by rememberSaveable { mutableLongStateOf(-1L) }
+    var openedRollId by rememberSaveable { mutableLongStateOf(-1L) }
     // 照片详情从哪来（首页 / 胶卷详情）。路由是单层的，返回目标只能靠这个记住——
     // 从胶卷详情点开某一张扫描图，返回时回到那一卷才对；一律回首页会让用户
     // 每次都要重新找一遍自己在看哪一卷（同 rollCreateOrigin 的理由）
@@ -133,12 +135,22 @@ fun FilmtoApp() {
     var rollCreateOrigin by rememberSaveable { mutableStateOf(ROUTE_HOME) }
     // 设备编辑页从哪来、编辑的是哪一台（D51）。-1 表示"新增"
     var deviceEditOrigin by rememberSaveable { mutableStateOf(ROUTE_DEVICES) }
-    var openedDeviceId by rememberSaveable { mutableStateOf(NO_DEVICE) }
+    var openedDeviceId by rememberSaveable { mutableLongStateOf(NO_DEVICE) }
     // 导入后归卷（D56）：从首页弹层选「新建一卷」时，这批照片 id 要跨页面带到建卷页，
     // 建完自动落位。只在跳转那一刻有值，建完即清。
     // 不用 rememberSaveable：List<Long> 不是 Bundle 可存类型。旋转丢它的代价
     // 只是「这卷建完不自动归卷」，比恢复时抛异常轻得多。
     var pendingAssignPhotoIds by remember { mutableStateOf(emptyList<Long>()) }
+    // 照片详情的"会话号"（D61）：只用于 SaveableStateProvider 的 key。
+    // 从首页 / 胶卷 / 搜索打开一张新照片时 +1，页面从干净状态开始；
+    // 在帧条里换同卷照片时不 +1，详情页组合不重建，避免整页闪一下。
+    var photoDetailSession by rememberSaveable { mutableLongStateOf(0L) }
+    val openPhotoDetail: (Long, String) -> Unit = { photoId, origin ->
+        openedPhotoId = photoId
+        photoDetailOrigin = origin
+        photoDetailSession += 1
+        route = ROUTE_PHOTO_DETAIL
+    }
     // 建卷 → 详情的一次性提示（D56 归卷结果）。显示完由详情路由清掉
     var detailFlashMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -155,9 +167,9 @@ fun FilmtoApp() {
     // 但画布可能仍在惯性滑行），不复位的话胶卷库的 Dock 会一直停在紧凑态。
     LaunchedEffect(route) { dockInteraction.value = false }
 
-    // 导航层反馈（D52 审计）：D51 之后三个 tab 都有落点，`dockSnackbar` 再没有
-    // "该功能待接入"可弹了。保留这条通道是因为它属于 shell——将来「更多」里的
-    // 未完成模块仍要在这里说话，而不是各自页面各弹一条
+    // 导航层反馈（D52 审计）：D51 之后三个 tab 都有落点，D60 影集空壳页也有落点，
+    // 所以 `dockSnackbar` 再没有"该功能待接入"可弹了。保留这条通道是因为它属于 shell
+    // ——将来「更多」里的未完成模块仍要在这里说话，而不是各自页面各弹一条
     val dockSnackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -170,13 +182,16 @@ fun FilmtoApp() {
 
     Box(modifier = Modifier.fillMaxSize()) {
         when (route) {
-            ROUTE_PHOTO_DETAIL -> stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_DETAIL$openedPhotoId") {
+            ROUTE_PHOTO_DETAIL -> stateHolder.SaveableStateProvider(key = "$ROUTE_PHOTO_DETAIL$photoDetailSession") {
                 PhotoDetailRoute(
                     container = container,
                     photoId = openedPhotoId,
                     // 返回来源页：照片墙与帧网格都靠 Room 的 Flow 自己更新，不需要额外通知
                     onBack = { route = photoDetailOrigin },
                     onEdit = { route = ROUTE_PHOTO_EDIT },
+                    // 帧条切换照片：只换 id，不换路由。返回目标仍是来源页，
+                    // 编辑入口也会自然读到新的 openedPhotoId
+                    onOpenPhoto = { openedPhotoId = it },
                 )
             }
 
@@ -222,12 +237,13 @@ fun FilmtoApp() {
                 PhotoSearchRoute(
                     container = container,
                     onBack = { route = ROUTE_HOME },
-                    onOpenPhoto = { photoId ->
-                        openedPhotoId = photoId
-                        photoDetailOrigin = ROUTE_SEARCH
-                        route = ROUTE_PHOTO_DETAIL
-                    },
+                    onOpenPhoto = { photoId -> openPhotoDetail(photoId, ROUTE_SEARCH) },
                 )
+            }
+
+            // 影集是一级页面（D60）：目前只有空壳，但骨架与另外三个一级页一致
+            ROUTE_ALBUM -> stateHolder.SaveableStateProvider(key = ROUTE_ALBUM) {
+                AlbumScreen(glassBackdrop = hazeState)
             }
 
             // 「更多」是一级页面（D51）：它有 Dock，没有返回箭头
@@ -298,11 +314,7 @@ fun FilmtoApp() {
                     flashMessage = detailFlashMessage,
                     onFlashShown = { detailFlashMessage = null },
                     onBack = { route = ROUTE_FILM },
-                    onOpenPhoto = { photoId ->
-                        openedPhotoId = photoId
-                        photoDetailOrigin = ROUTE_ROLL_DETAIL
-                        route = ROUTE_PHOTO_DETAIL
-                    },
+                    onOpenPhoto = { photoId -> openPhotoDetail(photoId, ROUTE_ROLL_DETAIL) },
                 )
             }
 
@@ -310,11 +322,9 @@ fun FilmtoApp() {
                 HomeRoute(
                     container = container,
                     onPhotoClick = { clickedId ->
-                        openedPhotoId = clickedId
                         // 从首页进照片详情，返回就回首页（默认值即首页，这里显式重置，
                         // 避免上一次从胶卷详情进来留下的来源还生效）
-                        photoDetailOrigin = ROUTE_HOME
-                        route = ROUTE_PHOTO_DETAIL
+                        openPhotoDetail(clickedId, ROUTE_HOME)
                     },
                     onOpenSettings = { route = ROUTE_SETTINGS },
                     onOpenSearch = { route = ROUTE_SEARCH },
@@ -338,6 +348,7 @@ fun FilmtoApp() {
         if (!isSecondaryRoute) {
             FilmtoDock(
                 selected = when (route) {
+                    ROUTE_ALBUM -> AppTab.ALBUM
                     ROUTE_FILM -> AppTab.FILM
                     ROUTE_MORE -> AppTab.MORE
                     else -> AppTab.HOME
@@ -345,6 +356,8 @@ fun FilmtoApp() {
                 onSelect = { tab ->
                     when (tab) {
                         AppTab.HOME -> route = ROUTE_HOME
+                        // D60：影集先做空壳页，点进去能看见"还没有"，而不是点了没反应
+                        AppTab.ALBUM -> route = ROUTE_ALBUM
                         AppTab.FILM -> route = ROUTE_FILM
                         // 「更多」页还没做。点了没反应会被当成 bug，
                         // 说清楚"还没做"才是诚实的状态
@@ -359,7 +372,7 @@ fun FilmtoApp() {
                     .padding(horizontal = 16.dp)
                     .padding(bottom = DockMargin)
                     // Dock 是浮层，不参与内容区的 padding 分配：导航区 inset 必须自己吃掉，
-                    // 否则系统手势条会压住第三个入口
+                    // 否则系统手势条会压住整条 Dock
                     .navigationBarsPadding(),
             )
 
@@ -972,17 +985,28 @@ private fun PhotoDetailRoute(
     photoId: Long,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onOpenPhoto: (Long) -> Unit,
 ) {
     // 单实例 + open(photoId)：不要给每张照片一个独立 key。`viewModel(key = ...)` 创建的实例
     // 会一直留在 Activity 的 ViewModelStore 里，看过的每张照片都会留下一条 Room 观察（D21）
     val detailViewModel: PhotoDetailViewModel = viewModel(factory = PhotoDetailViewModel.factory(container))
     val detailState by detailViewModel.uiState.collectAsStateWithLifecycle()
     val isDeleting by detailViewModel.isDeleting.collectAsStateWithLifecycle()
+    // 同卷帧条（D61）：单独一条流，切照片时保留上一次的卷数据
+    val filmstrip by detailViewModel.filmstrip.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val resources = LocalResources.current
 
-    LaunchedEffect(photoId) { detailViewModel.open(photoId) }
+    // 同一详情会话内换照片（帧条）保留当前 Content；新会话从 Loading 开始。
+    // 会话切换时 SaveableStateProvider 的 key 会变，本 composable 随之重建，
+    // lastOpenedPhotoId 回到 NO_PHOTO，因此这里天然区分"会话切换"与"帧条切换"。
+    var lastOpenedPhotoId by remember { mutableLongStateOf(NO_PHOTO) }
+    LaunchedEffect(photoId) {
+        val keepContent = lastOpenedPhotoId != NO_PHOTO
+        detailViewModel.open(photoId, keepContent = keepContent)
+        lastOpenedPhotoId = photoId
+    }
 
     // 删除结果是"发生即过去"的事件，走 effect 通道而不是 UiState：
     // 放进状态会在旋屏重建时重放成"又返回一次"或"又弹一次失败提示"
@@ -1011,6 +1035,8 @@ private fun PhotoDetailRoute(
         onEdit = onEdit,
         isDeleting = isDeleting,
         snackbarHostState = snackbarHostState,
+        filmstrip = filmstrip,
+        onOpenPhoto = onOpenPhoto,
     )
 }
 
@@ -1108,6 +1134,7 @@ private fun rememberContainer(): AppContainer {
 
 /** 可保存状态的 key。只是标识，不参与路由匹配（本应用没有深链）。 */
 private const val ROUTE_HOME = "home"
+private const val ROUTE_ALBUM = "album"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SEARCH = "search"
 private const val ROUTE_MORE = "more"
@@ -1117,6 +1144,7 @@ private const val ROUTE_DEVICE_EDIT = "device-edit-"
 
 /** 设备编辑页的"新增"哨兵值。用 -1 而不是 0：0 也是合法主键的边界值，容易看错。 */
 private const val NO_DEVICE = -1L
+private const val NO_PHOTO = -1L
 private const val ROUTE_PHOTO_DETAIL = "photo-detail-"
 private const val ROUTE_PHOTO_EDIT = "photo-edit-"
 private const val ROUTE_FILM = "film"

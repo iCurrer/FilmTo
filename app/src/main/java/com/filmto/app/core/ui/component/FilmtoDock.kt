@@ -106,9 +106,13 @@ private val CapsuleHeight = 52.dp
 /**
  * 胶囊左右各内缩的量。
  *
- * 格宽 = (Dock 宽 − 2×6dp) / 3，在 360dp 屏上约 116dp。胶囊宽 = 116 − 2×4 = 108dp，
- * 两侧各留 4dp 呼吸。**不能再宽**：相邻格之间会连成一条溜出格子的长条，
+ * 格宽 = (Dock 宽 − 2×6dp) / 入口数。按 360dp 宽算：三项时约 116dp、胶囊 108dp；
+ * D60 扩到四项后约 87dp、胶囊 79dp。两侧各留 4dp 呼吸。
+ * **不能再宽**：相邻格之间会连成一条溜出格子的长条，
  * 拖动时看起来像「一根滑轨」而不是「一个跟着手指的胶囊」。
+ *
+ * 四项后胶囊更窄（79dp），所以 [CapsuleScaleDragging] 的 1.10 上限刚好用满格宽：
+ * 79 × 1.10 = 86.9dp ≈ 87dp 格宽，再大就会压到相邻格。
  */
 private val CapsuleInset = 4.dp
 
@@ -122,8 +126,8 @@ private val CapsuleInset = 4.dp
  * | 长按 | 1.08 | 长按 400ms 后进入「可拖动」的提示 |
  * | 拖动 | 1.10 | 跟上手指时的最大态 |
  *
- * 上限 1.10 是**空间约束**：胶囊宽 108dp，放大 10% 后为 118.8dp，而格宽 116dp ——
- * 已经略微越过本格边界。再大就会压到相邻格，静止时看起来像没对齐。
+ * 上限 1.10 是**空间约束**：四项后胶囊宽 79dp，放大 10% 后为 86.9dp，格宽 87dp——
+ * 刚好贴住本格边界。再大就会压到相邻格，静止时看起来像没对齐。
  */
 private const val CapsuleScalePressed = 1.04f
 private const val CapsuleScaleLongPress = 1.08f
@@ -144,7 +148,11 @@ private val CapsuleSpring = spring<Float>(
     stiffness = Spring.StiffnessMediumLow,
 )
 
-/** Dock 的三个入口（D17）。 */
+/**
+ * Dock 的入口（D17 建立三项，D60 按主人指定扩为四项）。
+ *
+ * 顺序必须与 [AppTab] 的声明顺序一致：胶囊按索引移动，两处顺序不同会滑错格。
+ */
 private data class DockEntry(
     val tab: AppTab,
     @param:DrawableRes val iconRes: Int,
@@ -153,6 +161,7 @@ private data class DockEntry(
 
 private val dockEntries = listOf(
     DockEntry(AppTab.HOME, R.drawable.ic_tab_home, R.string.home_tab_home),
+    DockEntry(AppTab.ALBUM, R.drawable.ic_tab_album, R.string.home_tab_album),
     DockEntry(AppTab.FILM, R.drawable.ic_tab_film, R.string.home_tab_film),
     DockEntry(AppTab.MORE, R.drawable.ic_tab_more, R.string.home_tab_more),
 )
@@ -218,7 +227,7 @@ private val dockEntries = listOf(
  * ## 手势为什么自己接管
  *
  * `selectable` 会在 down 时就消费事件，父节点拿不到后续移动，拖动就做不出来。
- * 所以整条 Dock 由一个 `pointerInput` 统一处理「按下 / 拖动 / 抬起」，三个入口改用
+ * 所以整条 Dock 由一个 `pointerInput` 统一处理「按下 / 拖动 / 抬起」，入口改用
  * `semantics { role = Tab; selected; onClick }` 保留无障碍能力——TalkBack 双击仍能激活。
  * 代价是失去 Material 的 ripple，这与 iOS 风格本来就没有 ripple 是一致的。
  *

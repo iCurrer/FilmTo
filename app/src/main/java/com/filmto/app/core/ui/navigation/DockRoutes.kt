@@ -51,6 +51,8 @@ object DockRoutes {
     /** 一级页面：有 Dock、没有返回箭头。 */
     private val topLevel = setOf(
         "home",
+        // D60：影集升为一级目的地（空壳页，先不做功能）
+        "album",
         "film",
         "more",
     )

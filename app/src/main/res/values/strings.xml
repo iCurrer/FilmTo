@@ -47,8 +47,14 @@
 
     <!-- 底部导航 -->
     <string name="home_tab_home">首页</string>
+    <string name="home_tab_album">影集</string>
     <string name="home_tab_film">胶卷</string>
     <string name="home_tab_more">更多</string>
+
+    <!-- 影集（D60：空壳页，只占位不做功能） -->
+    <string name="album_title">影集</string>
+    <string name="album_placeholder_title">这里还没有影集</string>
+    <string name="album_placeholder_description">影集功能还在做，先用胶卷记录每一卷照片</string>
 
     <!-- 照片详情 -->
     <string name="detail_image_a11y">照片</string>
@@ -79,6 +85,9 @@
     <string name="detail_label_file_size">大小</string>
     <string name="detail_label_format_file">格式</string>
     <string name="detail_frame_value">第 %1$d 帧</string>
+    <!-- 同卷帧条（D61）：条上只出现有照片的帧 -->
+    <string name="detail_filmstrip_item_a11y">第 %1$d 帧，点按查看</string>
+    <string name="detail_filmstrip_current_a11y">第 %1$d 帧，当前照片</string>
     <string name="detail_size_value">%1$d × %2$d</string>
     <string name="detail_roll_status_not_started">未开始</string>
     <string name="detail_roll_status_shooting">拍摄中</string>

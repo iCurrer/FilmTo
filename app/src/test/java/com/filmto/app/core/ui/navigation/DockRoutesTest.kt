@@ -1,5 +1,6 @@
 package com.filmto.app.core.ui.navigation
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,12 +24,22 @@ import org.junit.Test
 class DockRoutesTest {
 
     @Test
-    fun `三个一级路由都有 Dock`() {
+    fun `四个一级路由都有 Dock`() {
         // 漏一个的表现是"这个页面没有底部导航"，用户会以为应用坏了
-        listOf("home", "film", "more").forEach { route ->
+        // D60：影集升为一级，顺序为首页/影集/胶卷/更多
+        listOf("home", "album", "film", "more").forEach { route ->
             assertFalse("一级路由 $route 被误判成二级，会少一条 Dock", DockRoutes.isSecondary(route))
             assertTrue("$route 应在一级集合里", DockRoutes.isTopLevel(route))
         }
+    }
+
+    @Test
+    fun `一级集合恰好是四个目的地不能多也不能少`() {
+        // 多一个意味着 Dock 上出现点了没反应的格；少一个意味着那个页面没有导航
+        assertEquals(
+            setOf("home", "album", "film", "more"),
+            DockRoutes.topLevelRoutes(),
+        )
     }
 
     @Test

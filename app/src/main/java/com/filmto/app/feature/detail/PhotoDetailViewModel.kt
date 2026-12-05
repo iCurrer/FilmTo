@@ -8,7 +8,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.filmto.app.core.di.AppContainer
 import com.filmto.app.domain.model.FileDeletionOutcome
+import com.filmto.app.domain.model.Filmstrip
+import com.filmto.app.domain.model.PhotoDetail
+import com.filmto.app.domain.model.buildFilmstrip
 import com.filmto.app.domain.usecase.DeletePhotoUseCase
+import com.filmto.app.domain.usecase.ObserveFilmRollDetailUseCase
 import com.filmto.app.domain.usecase.ObservePhotoDetailUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,9 +26,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -44,11 +50,17 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalCoroutinesApi::class)
 class PhotoDetailViewModel(
     private val observeDetail: ObservePhotoDetailUseCase,
+    private val observeRollDetail: ObserveFilmRollDetailUseCase,
     private val deletePhotoUseCase: DeletePhotoUseCase,
 ) : ViewModel() {
 
     private val photoId = MutableStateFlow<Long?>(null)
     private val retryTrigger = MutableStateFlow(0)
+
+    // 帧条切换照片（D61）：新照片读出来之前是否保留当前 Content。
+    // 从首页/胶卷/搜索进入新详情会话时必须为 false——否则会先闪一下上一张照片。
+    private val keepContentOnNextLoad = MutableStateFlow(false)
+    private val lastContent = MutableStateFlow<PhotoDetail?>(null)
 
     private val _isDeleting = MutableStateFlow(false)
 
@@ -76,8 +88,27 @@ class PhotoDetailViewModel(
                         }
                     }
                     states
-                        // 换照片或重试时先回到 Loading：否则会先闪一下上一张照片的数据
-                        .onStart { emit(PhotoDetailUiState.Loading) }
+                        // 记住最近一次真正读到的内容，供帧条切换时兜底
+                        .onEach { state ->
+                            if (state is PhotoDetailUiState.Content) {
+                                lastContent.value = state.detail
+                            }
+                        }
+                        // 换照片时的 Loading 分两种：
+                        // - 帧条切换：先保留上一张 Content，新图到达后原地替换，避免整页闪一下；
+                        // - 新详情会话 / 重试：仍然先回 Loading，否则会先闪一下上一张照片。
+                        .onStart {
+                            val keep = keepContentOnNextLoad.value
+                            keepContentOnNextLoad.value = false
+                            val retained = lastContent.value
+                            emit(
+                                if (keep && retained != null) {
+                                    PhotoDetailUiState.Content(retained)
+                                } else {
+                                    PhotoDetailUiState.Loading
+                                },
+                            )
+                        }
                         .catch { throwable ->
                             Log.e(TAG, "照片详情读取失败：$id", throwable)
                             emit(PhotoDetailUiState.Failed)
@@ -92,15 +123,64 @@ class PhotoDetailViewModel(
                 initialValue = PhotoDetailUiState.Loading,
             )
 
-    /** 由路由层在进入页面时调用；重复传入同一 id 不会重订阅。 */
-    fun open(photoId: Long) {
-        if (this.photoId.value != photoId) {
-            this.photoId.value = photoId
+    /**
+     * 底部的同卷帧条（D61）。
+     *
+     * ## 为什么不从 [uiState] 派生
+     *
+     * [uiState] 在切换照片时会先发 `Loading`；从它派生的话，帧条会被重置为 null，
+     * 等新详情回来才重新查卷。这里单独观察 `photoId → rollId`，`stateIn` 会保留
+     * 上一次的卷数据：页面恢复成 Content 时条已经能画出来，再更新高亮位置。
+     *
+     * ## 为什么多发一次详情查询
+     *
+     * 需要当前照片的 `rollId` 才能订阅那一卷的帧。多一次单行 Room 查询换来的是
+     * 切照片时帧条不经历"空 → 有"的第二段加载；这条查询也受 `WhileSubscribed` 控制，
+     * 页面离开即释放。
+     *
+     * null = 没有可翻的邻帧（没有挂卷 / 当前照片不在帧上 / 整卷只有这一张）。
+     */
+    val filmstrip: StateFlow<Filmstrip?> = photoId
+        .flatMapLatest { id ->
+            if (id == null) {
+                flowOf<Filmstrip?>(null)
+            } else {
+                observeDetail(id)
+                    .map { detail -> detail?.rollId }
+                    .distinctUntilChanged()
+                    .flatMapLatest { rollId ->
+                        if (rollId == null) {
+                            flowOf<Filmstrip?>(null)
+                        } else {
+                            observeRollDetail(rollId).map { roll ->
+                                roll?.let { buildFilmstrip(it.frames, id) }
+                            }
+                        }
+                    }
+            }
         }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = null,
+        )
+
+    /**
+     * 由路由层调用；重复传入同一 id 不会重订阅。
+     *
+     * @param keepContent 帧条在同一卷内切换照片时为 true：新照片读出来之前保留
+     *   当前 Content，避免整页 Loading 闪一下。从首页 / 胶卷详情 / 搜索进入新的
+     *   详情会话时必须为 false，否则会先看到上一张照片。
+     */
+    fun open(photoId: Long, keepContent: Boolean = false) {
+        if (this.photoId.value == photoId) return
+        keepContentOnNextLoad.value = keepContent
+        this.photoId.value = photoId
     }
 
     /** 仅对 [PhotoDetailUiState.Failed] 有意义；`NotFound` 没有可重试的东西。 */
     fun onRetry() {
+        keepContentOnNextLoad.value = false
         retryTrigger.value += 1
     }
 
@@ -146,6 +226,7 @@ class PhotoDetailViewModel(
             initializer {
                 PhotoDetailViewModel(
                     observeDetail = container.observePhotoDetailUseCase,
+                    observeRollDetail = container.observeFilmRollDetailUseCase,
                     deletePhotoUseCase = container.deletePhotoUseCase,
                 )
             }
