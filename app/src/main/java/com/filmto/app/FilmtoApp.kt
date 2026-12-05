@@ -36,6 +36,7 @@ import com.filmto.app.core.ui.component.labelRes
 import com.filmto.app.core.ui.component.rejectMessageRes
 import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
 import com.filmto.app.core.ui.navigation.AppTab
+import com.filmto.app.core.ui.navigation.DockRoutes
 import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.domain.model.RollAdvanceResult
 import com.filmto.app.feature.detail.PhotoDetailEffect
@@ -139,24 +140,18 @@ fun FilmtoApp() {
     // 但画布可能仍在惯性滑行），不复位的话胶卷库的 Dock 会一直停在紧凑态。
     LaunchedEffect(route) { dockInteraction.value = false }
 
-    // 「更多」还没有落点。提示归 shell 而不是首页：它现在是一个全局导航动作，
-    // 首页有自己的 SnackbarHost（导入结果），不该兼管别人的反馈
+    // 导航层反馈（D52 审计）：D51 之后三个 tab 都有落点，`dockSnackbar` 再没有
+    // "该功能待接入"可弹了。保留这条通道是因为它属于 shell——将来「更多」里的
+    // 未完成模块仍要在这里说话，而不是各自页面各弹一条
     val dockSnackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val dockOccupiedHeight = rememberDockOccupiedHeight()
 
-    // 二级页面集合：**不在**这张表里的路由一律当一级首页处理（`when` 的 `else` 分支渲染的就是首页）。
-    // 用排除法而不是"枚举一级"：漏加一个二级路由的表现是"多出一条 Dock"，一眼能看见；
-    // 漏加一个一级路由的表现是"首页没有 Dock"，用户会以为导航坏了。
-    val isSecondaryRoute = route == ROUTE_PHOTO_DETAIL ||
-        route == ROUTE_PHOTO_EDIT ||
-        route == ROUTE_SETTINGS ||
-        route == ROUTE_ROLL_CREATE ||
-        route == ROUTE_ROLL_DETAIL ||
-        route == ROUTE_SEARCH ||
-        route == ROUTE_DEVICES ||
-        route == ROUTE_DEVICE_EDIT
+    // 二级页面集合见 `DockRoutes.isSecondary`：抽成纯函数是因为"漏一个"的表现是
+    // 「二级页面上多出一条 Dock」或「一级页面没有 Dock」，两种都只有真机才发现，
+    // 而它是可以纯逻辑单测的（`DockRoutesTest`）
+    val isSecondaryRoute = DockRoutes.isSecondary(route)
 
     Box(modifier = Modifier.fillMaxSize()) {
         when (route) {

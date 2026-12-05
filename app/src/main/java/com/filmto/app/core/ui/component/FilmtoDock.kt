@@ -7,13 +7,13 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -54,13 +55,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.filmto.app.R
-import com.filmto.app.core.ui.glass.rememberDockGlassStyle
 import com.filmto.app.core.ui.glass.rememberSelectionGlassStyle
 import com.filmto.app.core.ui.navigation.AppTab
-import com.filmto.app.core.ui.theme.CardShadowAmbient
-import com.filmto.app.core.ui.theme.CardShadowSpot
-import com.filmto.app.core.ui.theme.GlassEdgeFade
-import com.filmto.app.core.ui.theme.GlassEdgeHighlight
+import com.filmto.app.core.ui.theme.DockFloatShadow
+import com.filmto.app.core.ui.theme.DockFloatShadowAmbient
+import com.filmto.app.core.ui.theme.DockFrostBase
+import com.filmto.app.core.ui.theme.DockFrostHighlight
+import com.filmto.app.core.ui.theme.DockFrostInnerShade
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
@@ -166,19 +167,39 @@ private val dockEntries = listOf(
  * 或者照着写一条"看起来一样"的（那必然会不一样：白霜、投影、胶囊弹簧、拖动）。
  * 两条都会被用户一眼看穿。
  *
- * ## 两层材质
+ * ## 两层材质（D52 改：大胶囊去玻璃，改雾面）
  *
- * | 层 | 材质 | 采样 | 作用 |
+ * | 层 | 材质 | 是否采样背景 | 作用 |
  * | --- | --- | --- | --- |
- * | 底 | `GlassStyle.regular` | `HazeInput.Backdrop(glassBackdrop)` | 整条 Dock 的「厚度」 |
- * | 选中指示器 | `GlassStyle.clear` | 同一个 backdrop | 比底更透的一小块，指认当前入口 |
+ * | 底（大胶囊） | **雾面**：竖向白→浅灰渐变 + 上下内阴影 + 16dp 外投影 | **否** | 一整块有厚度的板 |
+ * | 选中指示器（小胶囊） | `GlassStyle.clear` | 是 | 比底更透的一小块，指认当前入口 |
  *
- * 两者**采样同一个源**（照片层），不是「胶囊采样 Dock」。这是刻意的：clear 的语义就是
- * 「更清楚地看到背后的东西」，如果胶囊采样的是已经白霜化 86% 的 Dock 结果，
- * 它只会是一块更白的小方块，反而不如底层透。
+ * **大胶囊为什么不用玻璃**：折射与镜面反光在 64dp 高的长条上会被拉成一道横向亮带，
+ * 压在照片墙上像「一块脏掉的塑料」；而真正需要厚的只有选中那一块。
+ * 雾面不采样背景，于是它在任何页面（包括纯白空态）上都长得一样，
+ * 也不会因为背后是暗照片而发灰——旧实现在纯黑照片上白霜会显脏。
  *
- * 所以 `glassBackdrop` 必须是**当前一级页面内容层**注册的那个 `HazeState`
- * （shell 持有并下发）。给它一个没人 `hazeSource` 过的 state，玻璃会退化成白板。
+ * **「阴阳」是这一版的全部手法**，一共三笔，缺一笔就退回「贴纸」：
+ *
+ * 1. **阳**：竖向渐变顶部纯白 `DockFrostHighlight`，0.55 处过渡到 `DockFrostBase`；
+ * 2. **阴（内）**：顶边 12dp、底边 18dp 两条向内衰减的极淡暗边。**它们不是边框**——
+ *    边框是一条看得见的线，内阴影只让人感觉「边缘略暗」。底边比顶边宽，因为「下半部背光」
+ *    是厚度感的主要来源；顶边那一笔的作用是**把白高光框在 Dock 内部**，否则亮的部分会溢出去；
+ * 3. **阴（外）**：16dp 外投影，专门一档色值。它画在 Dock **外面**，说明「浮在页面之上」；
+ *    内阴影画在**里面**，说明「自己也是块实体」。两者叠加才不是「贴了一张纸」（D24 的老问题）。
+ *
+ * **不加边框**（主人明确要求）：`border` 画实线，哪怕 1dp 也会被看出来；本实现一条都没有。
+ *
+ * ## `glassBackdrop` 现在只服务小胶囊
+ *
+ * 小胶囊（clear）**采样照片层**而不是 Dock 自身：clear 的语义是「更清楚地看到背后的东西」，
+ * 若采样已经白霜化的 Dock 结果，它只会是一块更白的小方块。
+ *
+ * 所以 `glassBackdrop` 必须是**当前一级页面内容层**注册的那个 `HazeState`（shell 持有并下发）。
+ * 给它一个没人 `hazeSource` 过的 state，小胶囊会退化成白块。
+ *
+ * 大胶囊不再依赖它：传 `null`（@Preview）时整条 Dock 依然完整——这是 D52 的附带收益，
+ * 以前 Dock 在预览里是「白底 + 描边」的降级形态，现在就是最终形态。
  *
  * ## 胶囊怎么移动
  *
@@ -200,10 +221,9 @@ private val dockEntries = listOf(
  *
  * ## 降级
  *
- * - `glassBackdrop == null`（@Preview、无滚动内容的页面）：退回实心 `surface` + 描边。
- * - Android 11 及以下：Haze 不平滑，走样式里的 `fallbackColor`（98% 白），
- *   视觉上接近实心。此时**没有手绘描边**——glass 分支的描边来自 rim highlight，
- *   降级态不画 rim，只靠 fallback 填充与投影区分。
+ * - 大胶囊（雾面）**没有降级态**：它不采样背景，所有版本表现一致。
+ * - 小胶囊：`glassBackdrop == null` 时退回 90% 白实心胶囊；Android 11 及以下 Haze 不平滑，
+ *   走样式里的 `fallbackColor`（98% 白），视觉上接近实心。
  */
 @Composable
 fun FilmtoDock(
@@ -226,7 +246,11 @@ fun FilmtoDock(
     val currentSelected = rememberUpdatedState(selected)
     val currentOnSelect = rememberUpdatedState(onSelect)
 
-    val dockStyle = rememberDockGlassStyle(compact = interacting?.value == true)
+    // 大胶囊（Dock 本体）不再用玻璃（D52），所以这里不再构造 dockStyle。
+    // 只有选中胶囊还留着 glass——它是"小胶囊"，也是唯一需要"比底更透"的那一小块。
+    // 大胶囊已是雾面（D52），`interacting` 对它不再有作用——只有小胶囊的 glass
+    // 还需要知道"页面在动"（`FilmtoDock` 的调用方仍会传，别删参数：
+    // 删了会让 FilmtoApp 的两个调用点一起改，而将来小胶囊若换成 blur 又要加回来）
     val selectionStyle = rememberSelectionGlassStyle()
     val shape = RoundedCornerShape(percent = 50)
 
@@ -272,39 +296,36 @@ fun FilmtoDock(
         label = "capsule-scale",
     )
 
-    // 有采样源才上玻璃；否则退回实心。两者都不需要调用方再额外画背景。
-    val dockSurface = if (glassBackdrop != null) {
-        Modifier.hazeGlass(
-            input = HazeInput.Backdrop(glassBackdrop),
-            style = dockStyle,
-            // Balanced：Dock 是常驻元素，用 Quality 换不来可感知的画质提升，
-            // 却要在整屏照片持续重绘时一直付采样成本
-            performanceMode = HazePerformanceMode.Balanced,
-        )
-    } else {
-        Modifier
-            .background(MaterialTheme.colorScheme.surface, shape)
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(GlassEdgeHighlight, GlassEdgeFade),
-                ),
-                shape = shape,
-            )
-    }
+    // 大胶囊（Dock 本体）改成**雾面**（D52）：不用 Haze、不加任何描边。
+    //
+    // 为什么不再用 glass：主人的判断是"整条 Dock 的折射玻璃在照片墙上像一块脏掉的塑料"
+    // ——折射与镜面反光在 64dp 高的长条上会被拉成一道横向亮带，而真正需要「厚」的
+    // 只有选中的小胶囊。雾面只靠色阶与明暗，不需要采样源，于是这一层在任何页面
+    // （含纯白空态）上都长得一样，也不会因为背后是暗照片而发灰。
+    val dockSurface = Modifier.background(
+        brush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                // 阳：上半部纯白受光。0.55 覆盖图标与文字所在的视觉重心
+                0f to DockFrostHighlight,
+                0.55f to DockFrostBase,
+                1f to DockFrostBase,
+            ),
+        ),
+        shape = shape,
+    )
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(DockHeight)
-            // 投影用 ambient + spot 两层淡色：默认纯黑的 12dp 阴影会在白地板上压出一圈灰，
-            // 看起来像「贴了一张白卡」，而不是「浮在最上面的一层玻璃」（D24）
+            // 外投影（阴·外）：Dock 浮在页面之上。用专门一档色值而不是放大卡片阴影，
+            // 后者的 12% 在 16dp 半径上会摊成一层灰雾，Dock 边缘反而变糊
             .shadow(
-                elevation = 12.dp,
+                elevation = 16.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = CardShadowAmbient,
-                spotColor = CardShadowSpot,
+                ambientColor = DockFloatShadowAmbient,
+                spotColor = DockFloatShadow,
             )
             .then(dockSurface)
             .selectableGroup(),
@@ -364,13 +385,28 @@ fun FilmtoDock(
                             performanceMode = HazePerformanceMode.Performance,
                         )
                     } else {
-                        Modifier.background(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                            shape = RoundedCornerShape(percent = 50),
-                        )
+                        // 纯白不透明（D52）：雾面 Dock 本体是 #F7F7F7 + 顶部白渐变，
+                        // 若小胶囊用 90% 半透白，它叠上去与本体几乎同色——选中项就消失了。
+                        // 纯白在 #F7F7F7 上有 1.3% 的明度差 + 一圈外投影，才读得出"浮起一层"
+                        Modifier
+                            .shadow(
+                                elevation = 3.dp,
+                                shape = RoundedCornerShape(percent = 50),
+                                clip = false,
+                                ambientColor = DockFloatShadowAmbient,
+                                spotColor = DockFloatShadow,
+                            )
+                            .background(
+                                color = Color.White,
+                                shape = RoundedCornerShape(percent = 50),
+                            )
                     },
                 ),
         )
+
+        // 内阴影（阴·内）叠在背景之上、内容之下：它不该盖住图标与文字。
+        // 放在 Row 之前 = 在 z 序上低于内容，不需要额外指定 zIndex
+        DockInnerShadowOverlay()
 
         Row(
             modifier = Modifier
@@ -512,3 +548,66 @@ private fun DockTab(
         )
     }
 }
+
+/**
+ * 上下各一条极窄的内阴影（D52 的「阴·内」）。
+ *
+ * ## 为什么不用 `border`
+ *
+ * 主人明确要求「不要加边框」。`border` 画的是**一条实线**——哪怕只有 1dp、
+ * 哪怕做成渐变，在近纯色的底上依然能看出「这里有一道线」。这里画的是两条
+ * **向内衰减的窄渐变**，视觉上只留下「边缘略暗」，看不到任何一条线。
+ *
+ * ## 为什么顶边也要暗一点（虽然顶部有白高光）
+ *
+ * 顶部已经有一层纯白受光（`DockFrostHighlight`）。如果顶边再亮，白高光会「溢出去」，
+ * 整条 Dock 看起来是一团发光的雾、没有边界。压一条极淡的暗边，正好把高光框在 Dock 内部。
+ * 这是「阴阳」最容易被做错的一处：**亮点上面也要有一点暗**。
+ *
+ * ## 为什么它必须画在背景之上
+ *
+ * `drawBehind` 画在 `background` 之下、会被盖住。所以它是叠在内容层之前的一层
+ * `Spacer` + `background(Brush)`：铺满 Dock、不参与布局、不接收点击。
+ * 用 `Spacer` 而不是 `Box`：`Box` 会引入一个可放子节点的语义容器，
+ * 读屏有可能在空 `Box` 上挂一个空节点；`Spacer` 明确表示「这里没有内容」。
+ *
+ * ## 圆角
+ *
+ * 不额外裁剪：Dock 本体的 `background(shape)` 已经把背景剪成圆角，而这两条渐变
+ * 只占顶部 12dp / 底部 18dp，落在圆角的过渡区以内——在 64dp 高的胶囊上，
+ * 50% 圆角的曲率半径是 32dp，12dp 处的水平位移不到 2dp，肉眼看不出方角。
+ * 加一层 `clip(shape)` 反而会让 `Spacer` 的测量多一次。
+ */
+@Composable
+private fun DockInnerShadowOverlay() {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(DockInnerShadowTop)
+                .background(
+                    Brush.verticalGradient(
+                        // 顶边只取一半浓度：它的作用是"框住高光"，不是"画一条暗边"
+                        colors = listOf(DockFrostInnerShade.copy(alpha = 0.5f), Color.Transparent),
+                    ),
+                ),
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(DockInnerShadowBottom)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, DockFrostInnerShade),
+                    ),
+                ),
+        )
+    }
+}
+
+/** 顶边内阴影宽度。12dp：刚够盖住顶部圆角的过渡区，又不至于被看成一条暗带。 */
+private val DockInnerShadowTop = 12.dp
+
+/** 底边内阴影宽度。18dp：比顶边宽，「下半部背光」是厚度感的主要来源。 */
+private val DockInnerShadowBottom = 18.dp
