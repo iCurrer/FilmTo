@@ -97,6 +97,7 @@
 - 首页视觉以 `DESIGN_BASELINE §5 / §10` 为准；`docs/reference/design/home-v1-preview.jpg` 是**参考图，不是规格**（图上标题「胶片档案」已作废，卡片出界已作废）。
 - 新增页面的接入方式：feature 四件套 → 用例进 `AppContainer` → 在 `FilmtoApp.kt` 挂载。禁止在页面内部自行导航。
 - **卡片叠层（D48）**：首页卡片只画「日期 · 地点」一行，胶卷型号与帧号**不再上图**但仍进 `contentDescription`。不要因为「看不见」就把它们从读屏里删掉；也不要再把文字加回照片上——那是主人真机确认过的观感问题。`FrameBadge` 组件已删除，`MediaInk` / `MediaBadgeScrim` 两个 token 保留但当前无使用。
+- **Dock 填充 vs 边界（D54）**：小胶囊是 `GlassStyle.clear` 白霜 **0.55**（下限 0.50，低于此文字不可读），Dock 本体是雾面 `#F0F0F0`。**“选中”由纯白 rim 描边表达，不由填充表达**——填充对本体只差 1.036:1，永远撑不起层次。想让选中更明显就加粗描边，不要调白霜。
 - **Dock 只靠色阶（D52·5）**：`shadow` / 内阴影 / 外圈光晕 / `border` **一律不画**。`#F0F0F0` 对页面 `#FAFAFA` 的 1.092:1 就是全部。这条是试过 5 种手段（投影、内阴影、三种光晕、模糊描边）全部失败后的结论——不要加第六种，先读 `DESIGN_BASELINE §6.0`。
 - **Dock 不用阴影（D52·4）**：大胶囊与小胶囊都**不画任何 `shadow` / 内阴影**。边界靠 `DockHaloBackdrop`（贴合圆角矩形四段边的渐变，外扩 8dp、8% 黑）。光晕**不能**用 `radialGradient`——圆渐变在同一条边上衰减不一致、椭圆化又因圆角半径超过半高而完全不可见（都实测过）。改 Dock 绘制后跑 `DockRenderTest`。
 - **Dock 绘制（D52 补）**：Dock 外层必须有 `clip(shape)`——`background(shape)` 只剪背景、**不剪子节点**，曾经因此让内阴影层在胶囊外露出黑直角。内阴影层用 `drawBehind` 只画两条窄带，**不依赖外层裁剪**。三个一级页面（home / film / more）都必须注册 `hazeSource`，漏一个那个页面的小胶囊就会采到空 state、Dock 看起来变形。改 Dock 绘制后跑 `DockRenderTest`（Robolectric 位图断言），不要只靠肉眼。
