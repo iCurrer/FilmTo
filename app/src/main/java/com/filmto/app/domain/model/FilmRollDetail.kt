@@ -58,3 +58,27 @@ data class FrameCell(
     val photoId: Long?,
     val thumbnailPath: String?,
 )
+
+/**
+ * 连续挂帧时，当前帧之后的**下一格空帧**（D58）。
+ *
+ * ## 为什么只往后找，不回头
+ *
+ * 用户从一个空帧开始挑照片，语义是「从这一格往后依次填」。回到前面已经跳过的
+ * 空帧会让面板跳回用户视线上方，他以为刚才点错了。填到卷尾就关面板——
+ * 前面剩下的空帧是用户主动跳过的，留给他自己回头点。
+ *
+ * ## 为什么用 photoId 判空而不是 thumbnailPath
+ *
+ * 照片文件可能被外部清理，`thumbnailPath` 为 null 但 `photoId` 非空——那一格
+ * **已经有照片**，只是图丢了。按缩略图判空会把照片挂到一格已有照片的位置，
+ * 在事务里撞上 `FrameOccupied`，用户看到一次莫名其妙的失败。
+ *
+ * @param frames 本卷的帧，帧号通常升序；这里不依赖顺序，直接取最小的大于 [afterFrameNo] 的空号。
+ * @return null 表示后面没有空帧——调用方据此关闭选择器。
+ */
+fun nextEmptyFrameAfter(frames: List<FrameCell>, afterFrameNo: Int): Int? =
+    frames
+        .filter { it.frameNo > afterFrameNo && it.photoId == null }
+        .minByOrNull { it.frameNo }
+        ?.frameNo

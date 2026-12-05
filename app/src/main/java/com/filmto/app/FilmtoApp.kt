@@ -610,6 +610,8 @@ private fun FilmRollDetailRoute(
 
     LaunchedEffect(detailViewModel) {
         detailViewModel.effects.collect { result ->
+            // 只有失败会走到这里（D58：成功不再发副作用，帧号前进本身就是反馈）。
+            // Attached 分支仅为 sealed when 穷尽而保留，实际不会收到。
             // 每一种失败都要说清"下一步能做什么"。这里统一只说事实与出路，
             // 不写"出错了"——用户从"这一帧刚有照片了"能立刻知道该换一格
             snackbarHostState.showSnackbar(
