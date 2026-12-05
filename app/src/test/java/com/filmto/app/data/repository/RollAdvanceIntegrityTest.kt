@@ -351,6 +351,8 @@ class RollAdvanceIntegrityTest {
 
         override suspend fun countByRoll(rollId: Long): Int = unsupported()
 
+        override suspend fun findEmptyFrameNos(rollId: Long): List<Int> = unsupported()
+
         override fun observeCells(rollId: Long): Flow<List<FrameCellRow>> = flowOf(emptyList())
     }
 

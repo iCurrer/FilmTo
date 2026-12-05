@@ -1,7 +1,9 @@
 package com.filmto.app.feature.search
 
+import com.filmto.app.domain.model.BatchAttachResult
 import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.FrameAttachResult
+import com.filmto.app.domain.model.FrameSlot
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoChoice
@@ -44,6 +46,12 @@ abstract class SearchOnlyRepository : PhotoRepository {
         frameId: Long,
         frameNo: Int,
     ): FrameAttachResult = notSearch("attachToFrame")
+
+    override suspend fun attachBatchToFrames(
+        rollId: Long,
+        slots: List<FrameSlot>,
+        photoIds: List<Long>,
+    ): BatchAttachResult = notSearch("attachBatchToFrames")
 
     override suspend fun deletePhoto(photoId: Long, deleteOriginalFile: Boolean): FileDeletionOutcome =
         notSearch("deletePhoto")

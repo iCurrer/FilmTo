@@ -1,7 +1,9 @@
 package com.filmto.app.domain.repository
 
+import com.filmto.app.domain.model.BatchAttachResult
 import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.FrameAttachResult
+import com.filmto.app.domain.model.FrameSlot
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoChoice
@@ -120,4 +122,24 @@ interface PhotoRepository {
         frameId: Long,
         frameNo: Int,
     ): FrameAttachResult
+
+    /**
+     * 把一批照片挂到某一卷的若干帧上（D56），**整批一个事务**。
+     *
+     * 与 [attachToFrame] 的三点不同：
+     * 1. **入参是落点列表**：`slots[i]` 是 `photoIds[i]` 的目标帧，由调用方
+     *    （`AttachPhotosToRollUseCase`）按 `planFrameAssignment` 规划好；
+     * 2. **一次事务写完**：逐张调 [attachToFrame] 会得到 N 个事务，中途失败
+     *    留下半截网格——用户分不清哪几张是刚才挂的；
+     * 3. **冲突即整批回退**：任何一个目标帧被占就什么都不写
+     *    （[BatchAttachResult.FrameOccupied]），不做“挂得进多少算多少”。
+     *
+     * `photoIds` 可以比 `slots` 长（这卷装不下全部），多出来的部分不挂，
+     * 差额通过 [BatchAttachResult.Attached] 的 `requested - assigned` 体现。
+     */
+    suspend fun attachBatchToFrames(
+        rollId: Long,
+        slots: List<FrameSlot>,
+        photoIds: List<Long>,
+    ): BatchAttachResult
 }

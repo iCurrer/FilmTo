@@ -76,6 +76,14 @@ interface FilmRollRepository {
     suspend fun findFrame(rollId: Long, frameNo: Int): FrameOption?
 
     /**
+     * 这一卷还没挂照片的帧号，升序（D56）。
+     *
+     * 批量归卷用它做落点规划（`planFrameAssignment`）。只列出空位、不替调用方
+     * 决定怎么排：分界规则是纯函数，要能被单测钉住，写进 SQL 就只能靠真机看结果。
+     */
+    suspend fun findEmptyFrameNos(rollId: Long): List<Int>
+
+    /**
      * 把卷推进到状态机的下一格（D47）。
      *
      * **只接受「下一步」，不接受目标状态**：目标由当前状态算（`nextTransition`），

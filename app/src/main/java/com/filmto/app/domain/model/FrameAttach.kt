@@ -50,3 +50,57 @@ sealed interface FrameAttachResult {
     /** 写库失败（磁盘满、约束冲突等）。与上面几种分开：这是可以重试的。 */
     data object Failed : FrameAttachResult
 }
+
+/**
+ * 批量归卷里的一个落点（D56）：帧的两张身份证一起带，供写入层一次写全。
+ *
+ * `frameId` 与 `frameNo` 必须同进同退（D40 铁律⑤）：只写帧号会留下
+ * 「有帧号没帧记录」的行，详情页显示一个永远点不开的帧号。
+ */
+data class FrameSlot(
+    val frameId: Long,
+    val frameNo: Int,
+)
+
+/**
+ * 批量归卷的结果（D56）——把一批照片挂到某一卷的连续空位上。
+ *
+ * 与 [FrameAttachResult] 分开而不是复用：单张挂帧的失败粒度是「一张」，
+ * 批量的是「一批」。硬套单张的语义会出现「36 张里第 17 张失败」这种
+ * 既无法整体重试、也无法逐张补救的中间态。
+ */
+sealed interface BatchAttachResult {
+
+    /**
+     * 已挂上 [assigned] 张，落在 [firstFrameNo]–[lastFrameNo]。
+     *
+     * `assigned < requested` 说明有照片在选中之后被删或已被归帧，
+     * 或这卷的空位不够。界面要把差额说出来，不能报「全部成功」。
+     */
+    data class Attached(
+        val assigned: Int,
+        val requested: Int,
+        val firstFrameNo: Int,
+        val lastFrameNo: Int,
+    ) : BatchAttachResult
+
+    /** 这一卷一格空位都没有了。什么都没写。 */
+    data object NoEmptyFrames : BatchAttachResult
+
+    /**
+     * 目标帧位在规划之后、写入之前被占了。**整批都不写**，让用户重试。
+     *
+     * 不做「挂得进多少算多少」：部分成功会让用户对着一个只填了半截的网格
+     * 发呆——分不清哪几张是刚才挂的、哪几张本来就没有。
+     */
+    data class FrameOccupied(val frameNo: Int) : BatchAttachResult
+
+    /** 所有目标照片都已不在（被删或已归帧）。 */
+    data object PhotoMissing : BatchAttachResult
+
+    /** 传入的照片列表是空的。调用方不该走到这里，出现即为接线错误。 */
+    data object NothingToAttach : BatchAttachResult
+
+    /** 写库失败（磁盘满、约束冲突等）。与上面几种分开：这是可以重试的。 */
+    data object Failed : BatchAttachResult
+}

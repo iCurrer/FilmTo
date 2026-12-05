@@ -1,12 +1,14 @@
 package com.filmto.app.domain.usecase
 
 import com.filmto.app.core.time.CalendarDate
+import com.filmto.app.domain.model.BatchAttachResult
 import com.filmto.app.domain.model.FileDeletionOutcome
 import com.filmto.app.domain.model.FilmRollSummary
 import com.filmto.app.domain.model.FilmStockOption
 import com.filmto.app.domain.model.FilmRollDetail
 import com.filmto.app.domain.model.FrameAttachResult
 import com.filmto.app.domain.model.FrameOption
+import com.filmto.app.domain.model.FrameSlot
 import com.filmto.app.domain.model.ImportResult
 import com.filmto.app.domain.model.PhotoCard
 import com.filmto.app.domain.model.PhotoChoice
@@ -329,6 +331,9 @@ class UpdatePhotoProfileUseCaseTest {
                 ?.firstOrNull { it == frameNo }
                 ?.let { FrameOption(frameId = rollId * 1000 + it, frameNo = it, occupied = false) }
 
+        override suspend fun findEmptyFrameNos(rollId: Long): List<Int> =
+            throw UnsupportedOperationException("本用例不涉及批量归卷")
+
         /** 状态流转（D47）不在这几个用例的范围内；被调到就说明测试假设变了。 */
         override suspend fun advanceStatus(rollId: Long, date: Long?): RollAdvanceResult =
             throw UnsupportedOperationException("本用例不涉及状态流转")
@@ -372,5 +377,11 @@ class UpdatePhotoProfileUseCaseTest {
             frameId: Long,
             frameNo: Int,
         ): FrameAttachResult = FrameAttachResult.Failed
+
+        override suspend fun attachBatchToFrames(
+            rollId: Long,
+            slots: List<FrameSlot>,
+            photoIds: List<Long>,
+        ): BatchAttachResult = throw UnsupportedOperationException("本用例不涉及批量挂帧")
     }
 }

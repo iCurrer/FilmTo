@@ -195,6 +195,39 @@ interface PhotoRecordDao {
     ): Int
 
     /**
+     * 批量挂帧（D56）：一次 UPDATE 把若干照片写到各自目标帧。
+     *
+     * 只处理**还没归帧**的行（`frameId IS NULL`）：`IN` 条件配合这一层过滤，
+     * 让"照片在选中之后被别人归了帧"变成一条不受影响的行，而不是被悄悄改到新帧上——
+     * 那等于在用户背后把一张照片从别的卷里抽走。
+     *
+     * 调用方必须在同一个事务里先做过空位判定；这条语句本身不判空。
+     *
+     * `frameId` 与 `frameNo` 必须一起写（D40 铁律⑤）：只写帧号会留下
+     * 「有帧号没帧记录」的行，详情页会显示一个永远点不开的帧号。
+     *
+     * @return 实际更新的行数。小于入参数量说明有照片已被删除或已被归帧。
+     */
+    @Query(
+        """
+        UPDATE photo_records
+        SET filmRollId = :filmRollId,
+            frameId = :frameId,
+            frameNo = :frameNo,
+            isPrimaryForFrame = 1,
+            updatedAt = :updatedAt
+        WHERE id = :photoId AND frameId IS NULL
+        """,
+    )
+    suspend fun attachToFrameByNo(
+        photoId: Long,
+        filmRollId: Long,
+        frameId: Long,
+        frameNo: Int,
+        updatedAt: Long,
+    ): Int
+
+    /**
      * 首页「照片总数」。
      *
      * 只统计主版本（含未关联帧的独立照片）：一帧挂多张扫描图时，用户心理上仍然只有"一张照片"，

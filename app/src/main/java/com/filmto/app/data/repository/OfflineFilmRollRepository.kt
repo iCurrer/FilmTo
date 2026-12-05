@@ -298,6 +298,9 @@ class OfflineFilmRollRepository(
             FrameOption(frameId = frame.id, frameNo = frame.frameNo, occupied = false)
         }
 
+    override suspend fun findEmptyFrameNos(rollId: Long): List<Int> =
+        withContext(Dispatchers.IO) { frameRecordDao.findEmptyFrameNos(rollId) }
+
     /**
      * 状态流转（D47）。
      *

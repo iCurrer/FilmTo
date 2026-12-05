@@ -18,6 +18,7 @@ import com.filmto.app.domain.repository.InventoryRepository
 import com.filmto.app.domain.repository.PhotoRepository
 import com.filmto.app.domain.repository.SettingsRepository
 import com.filmto.app.domain.usecase.AttachPhotoToFrameUseCase
+import com.filmto.app.domain.usecase.AttachPhotosToRollUseCase
 import com.filmto.app.domain.usecase.CreateFilmRollUseCase
 import com.filmto.app.domain.usecase.DeletePhotoUseCase
 import com.filmto.app.domain.usecase.ImportPhotosUseCase
@@ -191,6 +192,14 @@ class AppContainer(context: Context) {
     /** 把一张照片挂到某一帧（D46）：帧号 → frameId 的校验在这里做。 */
     val attachPhotoToFrameUseCase: AttachPhotoToFrameUseCase by lazy {
         AttachPhotoToFrameUseCase(
+            photos = photoRepository,
+            rolls = filmRollRepository,
+        )
+    }
+
+    /** 把一批照片挂到某一卷（D56）：导入后归卷的批量入口。 */
+    val attachPhotosToRollUseCase: AttachPhotosToRollUseCase by lazy {
+        AttachPhotosToRollUseCase(
             photos = photoRepository,
             rolls = filmRollRepository,
         )

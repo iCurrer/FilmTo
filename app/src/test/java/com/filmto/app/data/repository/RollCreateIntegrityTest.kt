@@ -446,5 +446,8 @@ internal class FakeFrameDao : FrameRecordDao {
 
     override suspend fun countByRoll(rollId: Long): Int = inserted.count { it.filmRollId == rollId }
 
+    override suspend fun findEmptyFrameNos(rollId: Long): List<Int> =
+        photoTestUnsupported("findEmptyFrameNos")
+
     override fun observeCells(rollId: Long): Flow<List<FrameCellRow>> = flowOf(emptyList())
 }

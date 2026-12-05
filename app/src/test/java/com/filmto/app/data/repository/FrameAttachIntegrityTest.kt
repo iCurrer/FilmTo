@@ -189,6 +189,30 @@ class FrameAttachIntegrityTest {
             return 1
         }
 
+        /**
+         * 与 SQL 同语义：只动还没归帧的行（`AND frameId IS NULL`）。
+         * 已归帧的返回 0，让批量挂帧的差额统计准。
+         */
+        override suspend fun attachToFrameByNo(
+            photoId: Long,
+            filmRollId: Long,
+            frameId: Long,
+            frameNo: Int,
+            updatedAt: Long,
+        ): Int {
+            if (failOnAttach) throw IllegalStateException("模拟写库失败")
+            val row = rows[photoId] ?: return 0
+            if (row.frameId != null) return 0
+            rows[photoId] = row.copy(
+                filmRollId = filmRollId,
+                frameId = frameId,
+                frameNo = frameNo,
+                isPrimaryForFrame = true,
+                updatedAt = updatedAt,
+            )
+            return 1
+        }
+
         override suspend fun insert(record: PhotoRecordEntity): Long = unsupported()
 
         override suspend fun findById(id: Long): PhotoRecordEntity? = rows[id]
