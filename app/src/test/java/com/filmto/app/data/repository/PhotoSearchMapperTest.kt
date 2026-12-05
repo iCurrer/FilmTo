@@ -28,7 +28,8 @@ class PhotoSearchMapperTest {
         shotAt: Long? = null,
     ) = PhotoSearchRow(
         id = id,
-        thumbnailPath = "/media/thumbs/1.jpg",
+        // 相对路径：与真实库里存的形式一致（`2026/12/xxx_thumb.jpg`）
+        thumbnailPath = "2026/12/thumb.jpg",
         width = 1200,
         height = 800,
         title = title,
@@ -126,5 +127,35 @@ class PhotoSearchMapperTest {
         val hit = row(note = longNote).toSearchHit("外滩")
         assertEquals(longNote, hit!!.excerpt)
         assertTrue(hit.excerpt!!.length > 24)
+    }
+
+    /**
+     * **真机验收 D49 补的回归用例。**
+     *
+     * 线上表现：搜索页缩略图全是灰块，照片墙正常。
+     * 根因是 `search()` 忘了把库里的**相对**路径解析成绝对路径——
+     * `File("2026/12/xxx_thumb.jpg")` 在进程工作目录（`/`）下当然不存在。
+     *
+     * 这条守的是"路径必须经过调用方注入的解析器"，不是"返回了非空字符串"。
+     */
+    @Test
+    fun `缩略图路径会经过调用方注入的解析器`() {
+        val hit = row(title = "外滩").toSearchHit(
+            query = "外滩",
+            resolvers = { relative -> "/data/user/0/app/files/media/$relative" },
+        )
+
+        assertEquals(
+            "/data/user/0/app/files/media/2026/12/thumb.jpg",
+            hit!!.thumbnailPath,
+        )
+    }
+
+    @Test
+    fun `不传解析器时原样返回相对路径`() {
+        // 默认恒等是刻意的：mapper 是纯函数、不认识 mediaRoot。
+        // 把默认行为写死，将来谁改了会在这里暴露
+        val hit = row(title = "外滩").toSearchHit("外滩")
+        assertEquals("2026/12/thumb.jpg", hit!!.thumbnailPath)
     }
 }

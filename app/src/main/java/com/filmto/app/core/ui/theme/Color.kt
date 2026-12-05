@@ -152,3 +152,23 @@ val DockFloatShadow = Color(0x24000000)
 
 /** 外投影的环境光分量：6%，范围大、几乎看不出边界，只负责"有东西在上面"。 */
 val DockFloatShadowAmbient = Color(0x0F000000)
+
+/**
+ * 已归档卡片的底色（D51 真机修复）。
+ *
+ * ## 为什么不能直接用 `surfaceVariant` `#F2F2F2`
+ *
+ * 真机验收时发现：已归档的设备卡在 `#FAFAFA` 的页面上看起来像**根本没画出来**——
+ * 卡片边界完全消失。实测对比度：
+ *
+ * | 底色 | vs 页面 `#FAFAFA` | vs 在用白卡 `#FFFFFF` | 结论 |
+ * | --- | --- | --- | --- |
+ * | `#F2F2F2`（`surfaceVariant`）| 1.073:1 | 1.119:1 | 边界看不见 ✗ |
+ * | **`#EDEDED`** | **1.122:1** | **1.171:1** | 能看出是一张卡 ✓ |
+ *
+ * `#EDEDED` 仍能让上面的 `onSurfaceVariant` `#6E6E6E` 保持 4.36:1，
+ * 也就是说"看起来更淡"没有以牺牲可读性为代价。
+ *
+ * **不进入 ColorScheme**：它描述的是"归档"这一个语义状态，不是主题分层色。
+ */
+val ArchivedSurface = Color(0xFFEDEDED)

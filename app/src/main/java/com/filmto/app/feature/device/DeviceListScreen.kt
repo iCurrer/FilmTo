@@ -41,6 +41,7 @@ import com.filmto.app.core.ui.component.LoadingState
 import com.filmto.app.core.ui.component.MessageState
 import com.filmto.app.core.ui.component.ScreenTopBar
 import com.filmto.app.core.ui.component.rememberDockOccupiedHeight
+import com.filmto.app.core.ui.theme.ArchivedSurface
 import com.filmto.app.core.ui.theme.CardShadowAmbient
 import com.filmto.app.core.ui.theme.CardShadowSpot
 import com.filmto.app.core.ui.theme.FilmtoTheme
@@ -211,8 +212,12 @@ private fun SectionLabel(
  * | 第 2 行 | 品牌 · 型号 · 卡口 | 一卷一卷比对规格时看的就是这三个 |
  * | 第 3 行 | 「N 卷」或「没用过」 | 决定它能不能归档、也说明它在库里有多重 |
  *
- * 已归档的卡片走 `surfaceVariant` 底 + 灰字：归档不是删除，它还在，只是不再参与新建。
- * 不用 `alpha` 整体压淡——那会把图标与文字一起糊成一片，读起来像"坏了"。
+ * 已归档的卡片走 [ArchivedSurface] 底 + 灰字：归档不是删除，它还在，只是不再参与新建。
+ *
+ * **不能用 `surfaceVariant`**（真机验收 D51 修复）：`#F2F2F2` 在 `#FAFAFA` 的页面上
+ * 只差 1.073:1，卡片边界直接消失，看起来像"没画出来"。`#EDEDED` 是 1.122:1。
+ *
+ * 也不用 `alpha` 整体压淡——那会把图标与文字一起糊成一片，读起来像"坏了"。
  */
 @Composable
 private fun DeviceCard(
@@ -250,11 +255,7 @@ private fun DeviceCard(
                 spotColor = CardShadowSpot,
             ),
         shape = shape,
-        color = if (device.isArchived) {
-            MaterialTheme.colorScheme.surfaceVariant
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
+        color = if (device.isArchived) ArchivedSurface else MaterialTheme.colorScheme.surface,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -307,6 +308,15 @@ private fun DeviceCard(
  *
  * 背景用 `surfaceVariant` 而不是彩色：设备没有封面图，彩色块会让列表看起来
  * 像一堆标签，而这一页真正的内容是名字。
+ *
+ * ## 已归档时的图标块（真机验收 D51 修复）
+ *
+ * 原来已归档卡片用 `surface`（纯白 `#FFFFFF`）当图标块底色，而卡片底是
+ * [ArchivedSurface] `#EDEDED`——**图标块比卡片更亮**，凹陷感变成了"凸起一块白方糖"。
+ * 真机量到的正是 255 vs 237。
+ *
+ * 现在归档态用 `surfaceVariant`（`#F2F2F2`），比卡片底深一档（1.046:1），
+ * 与在用态的"浅底嵌在深底里"方向一致。
  */
 @Composable
 private fun DeviceIconBlock(device: CameraDeviceDetail) {
@@ -315,11 +325,9 @@ private fun DeviceIconBlock(device: CameraDeviceDetail) {
             .size(width = 72.dp, height = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(
-                if (device.isArchived) {
-                    MaterialTheme.colorScheme.surface
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
+                // 两种状态都用 surfaceVariant：归档卡片的底已经比它深，
+                // 反过来用 surface 会让图标块比卡片更亮（真机上是"凸起一块白方糖"）
+                MaterialTheme.colorScheme.surfaceVariant,
             ),
         contentAlignment = Alignment.Center,
     ) {

@@ -343,7 +343,9 @@
     <string name="device_error_description">数据可能正在迁移，或设备存储空间不足</string>
     <string name="device_error_action">重试</string>
     <string name="device_empty_title">还没有设备</string>
-    <string name="device_empty_description">把常用的机身与镜头记下来，建胶卷时就能直接选</string>
+    <!-- 真机验收发现原文案在 360dp 上把最后一个"选"挤成孤字换行。
+         缩短到 14 字，且在 2.0 fontScale 下也不孤字 -->
+    <string name="device_empty_description">记下常用的机身与镜头，建胶卷时直接选</string>
     <string name="device_section_active">在用</string>
     <string name="device_section_archived">已归档</string>
     <string name="device_type_camera">机身</string>

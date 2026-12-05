@@ -73,7 +73,16 @@ class OfflinePhotoRepository(
         val term = PhotoSearch.sqlTerm(query)
         if (term.isEmpty()) return flowOf(emptyList())
         return photoRecordDao.searchCards(term, SEARCH_LIMIT)
-            .map { rows -> rows.mapNotNull { it.toSearchHit(query) } }
+            .map { rows ->
+                // **必须在这里 resolve**（真机验收 D49 补）：
+                // 库里 `thumbnailPath` 存的是**相对** `mediaRoot` 的路径（`2026/12/xxx_thumb.jpg`），
+                // 而界面用 `File(hit.thumbnailPath)` 直接构造。
+                // 漏掉这一步的后果不是报错，而是**搜索页缩略图全灰**——
+                // 照片墙有图、搜索结果没图，看着像搜索没查到"真"的照片。
+                //
+                // 与 `toDomain()` 的卡片映射同一个口径：绝对路径只在仓储边界产生。
+                rows.mapNotNull { it.toSearchHit(query, resolvers = ::resolve) }
+            }
     }
 
     /**

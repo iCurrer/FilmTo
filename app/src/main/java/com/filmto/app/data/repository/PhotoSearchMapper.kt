@@ -21,7 +21,18 @@ import com.filmto.app.domain.model.filmDisplayName
  * 为什么要在内存里再判一次：SQL 只按"最长的那个词"过滤，多词搜索的其余词在这里收紧。
  * 判据与 SQL 用的同一个 [PhotoSearch.matches]，两边不会分叉。
  */
-fun PhotoSearchRow.toSearchHit(query: String): PhotoSearchHit? {
+fun PhotoSearchRow.toSearchHit(
+    query: String,
+    /**
+     * 相对路径 → 绝对路径。**必须由调用方注入**（仓储传 `::resolve`）。
+     *
+     * 为什么做成参数而不是在 mapper 里自己拼：mapper 是纯函数、不认识 `mediaRoot`，
+     * 而"绝对路径只在仓储边界产生"是 `ARCHITECTURE` 的既有约定。
+     * 默认值给出的是**恒等**，这样单测可以只关心"判命中"而不用准备一个根目录；
+     * 代价是**忘了传就会得到相对路径**——所以调用点只有仓储一处，且已加注释。
+     */
+    resolvers: (String) -> String = { it },
+): PhotoSearchHit? {
     val stockLabel = filmDisplayName(filmBrand, filmModel)
 
     // 「粘起来的一整串」：用户可能跨字段记混（如"上海 400"分属地点与 ISO 语义），
@@ -50,7 +61,7 @@ fun PhotoSearchRow.toSearchHit(query: String): PhotoSearchHit? {
 
     return PhotoSearchHit(
         id = id,
-        thumbnailPath = thumbnailPath,
+        thumbnailPath = resolvers(thumbnailPath),
         width = width,
         height = height,
         title = title,

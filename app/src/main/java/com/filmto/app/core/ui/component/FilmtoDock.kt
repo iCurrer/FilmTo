@@ -62,10 +62,7 @@ import com.filmto.app.core.ui.glass.rememberSelectionGlassStyle
 import com.filmto.app.core.ui.navigation.AppTab
 import com.filmto.app.core.ui.theme.DockFrostBase
 import com.filmto.app.core.ui.theme.DockFrostHighlight
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.glass.hazeGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -385,25 +382,25 @@ fun FilmtoDock(
                     scaleX = scale
                     scaleY = scale
                 }
-                .then(
-                    if (glassBackdrop != null) {
-                        Modifier.hazeGlass(
-                            input = HazeInput.Backdrop(glassBackdrop),
-                            style = selectionStyle,
-                            // 胶囊只有 108×52dp，Performance 档的采样精度损失在这个
-                            // 尺寸上基本不可见，但它能把第二层玻璃的成本压下来
-                            performanceMode = HazePerformanceMode.Performance,
-                        )
-                    } else {
-                        // 纯白不透明（D52）：雾面 Dock 本体是 #F7F7F7 + 顶部白渐变，
-                        // 若小胶囊用 90% 半透白，它叠上去与本体几乎同色——选中项就消失了。
-                        // 纯白在 #F7F7F7 上有 1.3% 的明度差 + 一圈外投影，才读得出"浮起一层"
-                        Modifier
-                            .background(
-                                color = Color.White,
-                                shape = RoundedCornerShape(percent = 50),
-                            )
-                    },
+                // 选中胶囊：**纯白实心**（D51 真机修复）。
+                //
+                // 原来这里是 `GlassStyle.clear`（白霜 62% + rim 高光）。真机验收时发现：
+                // Dock 本体已经是 `#F0F0F0` 的雾面，clear 玻璃叠上去合成出来还是 `#F2F2F2`
+                // ——**与本体只差 1.018:1，肉眼完全看不出哪一格被选中**（实测
+                // 胶囊内 luma 242 / 本体 241）。选中的全部视觉信息只剩那一圈白色高光边，
+                // 在灰底上反过来被读成"一圈亮线"，也就是主人报的"圆形阴影"。
+                //
+                // 纯白对本体 `#F0F0F0` 是 **1.140:1**，是原来那档的 8 倍；
+                // 且选中项文字 `onSurface` 在白底上是 18.88:1。
+                //
+                // 为什么干脆不要玻璃了：Dock 本体不再采样背景（D52·5），
+                // 玻璃的那一套（折射 / 白霜 / rim）已经没有可采的东西，
+                // 留在这里只会产出"看不出选中"的结果。
+                // `glassBackdrop` 参数仍然保留——一级页面的 `hazeSource` 仍在，
+                // 将来若给 Dock 换成半透明材质它会重新有用。
+                .background(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(percent = 50),
                 ),
         )
 
